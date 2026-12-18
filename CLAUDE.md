@@ -18,8 +18,8 @@ offline auf dem Handy; alle Daten liegen im Browser des Geräts.
   Ohne passende Tests gilt eine Änderung als nicht fertig.
 - Nach jeder Änderung an App-Dateien `npm run sw:version` ausführen und `sw.js`
   mit committen. Sonst erkennen installierte Geräte die neue Version nicht.
-- Consult the advisor before locking a plan, after the same error twice, and
-  before calling a task done.
+- Den Advisor hinzuziehen: bevor ein Plan festgelegt wird, nach demselben
+  Fehler zum zweiten Mal und bevor eine Aufgabe als erledigt gilt.
 - Rollen, Loop und Modell-Updates: `.claude/agents/README.md`.
 
 ## Aufbau
