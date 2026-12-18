@@ -12,8 +12,9 @@ const browserType = playwright[process.env.BROWSER || 'chromium'];
 
 const ROOT = path.join(__dirname, '..');
 const STORAGE_KEY = 'aida_drink_tracker_v1';
-// Anzahl der Getränke laut Datei, damit neue Getränke den Test nicht brechen.
-const DRINK_COUNT = require('../calc.js').parseDrinksCsv(fs.readFileSync(path.join(ROOT, 'data', 'getraenke.csv'), 'utf8')).length;
+// Anzahl der Getränke laut Datei (nicht laut parseDrinksCsv: sonst würde der Test die App mit sich
+// selbst vergleichen). Eine Zeile je Getränk, ohne Kopfzeile, ohne Leerzeilen.
+const DRINK_COUNT = fs.readFileSync(path.join(ROOT, 'data', 'getraenke.csv'), 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '').length - 1;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv' };
 
 let server;
