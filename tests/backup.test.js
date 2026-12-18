@@ -110,7 +110,15 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
         [{ duration: 0, packagePrice: 0 }, 9, 240],
         [{ duration: -3, packagePrice: -1 }, 9, 240],
         [{ duration: 2.5, packagePrice: 'abc' }, 9, 240],
-        [{ duration: '7', packagePrice: '199.9' }, 7, 199.9],
+        [{ duration: '7', packagePrice: '199' }, 7, 199],
+        // Nur ganze Zahlen: Cent-Preise und Werte über den Obergrenzen (365 Tage, 100.000 €) gelten als ungültig.
+        [{ duration: 9, packagePrice: 199.9 }, 9, 240],
+        [{ duration: 9, packagePrice: '239.49' }, 9, 240],
+        [{ duration: 365, packagePrice: 100000 }, 365, 100000],
+        [{ duration: 366, packagePrice: 100001 }, 9, 240],
+        [{ duration: 1e9, packagePrice: 1e300 }, 9, 240],
+        [{ duration: '0x10', packagePrice: '0x10' }, 9, 240],
+        [{ duration: '1e1', packagePrice: '1e3' }, 9, 240],
         [{}, 9, 240],
     ];
     profiles.forEach(([profile, duration, packagePrice]) => {
@@ -121,11 +129,11 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
     assert.deepEqual(calc.normalizeProfile(null), { name: 'Gast', nickname: 'Gaston', duration: 9, packagePrice: 240 });
 });
 
-test('Import: Sicherungen mit alten Zeilennummern-IDs und fehlenden Feldern bleiben ladbar', () => {
+test('Import: Sicherungen mit fehlenden Feldern bleiben ladbar', () => {
     const data = {
         profile: { name: 'Alt' },
-        archive: [{ drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }, null, 'kaputt'],
-        currentDay: { drinks: [{ id: 'csv-12', price: '4.9' }, null] },
+        archive: [{ drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }, null, 'kaputt'],
+        currentDay: { drinks: [{ id: 'G0013', price: '4.9' }, null] },
     };
     const { ok, state } = calc.parseBackup(fileText({ data }), NOW);
     assert.equal(ok, true);
@@ -208,4 +216,84 @@ test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () 
     assert.equal(result.state.currentDay.isDeparture, true);
     assert.equal('isDeparture' in result.state.archive[0], false);
     assert.equal(calc.BACKUP_VERSION, 1);
+});
+
+// Der gespeicherte Zustand im Browser (localStorage) kann beschädigt sein. `loadState`
+// verlässt sich auf normalizeState; diese Fälle halten den Vertrag fest.
+test('Beschädigte Speicherdaten: ungültiges Profil fällt auf Standardwerte zurück, Mitreisende bleiben nutzbar', () => {
+    const stored = {
+        profile: { name: 'Alt', nickname: '', duration: -3, packagePrice: 'abc' },
+        archive: [null, 'kaputt', { day: 1, drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }],
+        currentDay: { drinks: [{ id: 'G0013', price: '4.9' }] },
+        companions: [null, 'x', 7, {}, { nickname: '  ' }, { nickname: 'Anna', limit: 'abc', spent: '12.5', extra: null }],
+    };
+    const state = calc.normalizeState(stored, undefined, NOW);
+    assert.deepEqual(state.profile, { name: 'Alt', nickname: 'Gaston', duration: 9, packagePrice: 240 });
+    assert.deepEqual(state.companions, [{ nickname: 'Anna', limit: 0, spent: 12.5, extra: 0, lastUpdate: NOW }]);
+    assert.equal(state.archive.length, 1);
+    assert.equal(state.archive[0].drinks[0].id, 'G0001');
+    assert.equal(state.currentDay.day, 2);
+    assert.equal(state.currentDay.drinks[0].id, 'G0013');
+    state.companions.forEach((companion) => assert.ok(Number.isFinite(companion.spent) && Number.isFinite(companion.limit)));
+
+    [-3, 0, 2.5, NaN, 'abc', null].forEach((duration) => {
+        assert.equal(calc.normalizeState({ profile: { duration } }, undefined, NOW).profile.duration, 9, String(duration));
+    });
+});
+
+test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen leeren, ladbaren Zustand', () => {
+    for (const stored of [null, undefined, 'text', 42, [], { companions: 'x', archive: 'y', currentDay: 'z' }]) {
+        const state = calc.normalizeState(stored, undefined, NOW);
+        assert.deepEqual(state.companions, [], String(stored));
+        assert.deepEqual(state.archive, [], String(stored));
+        assert.equal(state.currentDay.day, 1, String(stored));
+        assert.equal(state.profile.duration, 9, String(stored));
+    }
+});
+
+test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
+    const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
+    assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);
+});
+
+test('Gespeicherte und importierte Mitreisende: Beträge nur in Dezimalschreibweise ab 0, sonst 0', () => {
+    const companion = { nickname: 'Anna', limit: '-5', spent: '0x10', extra: '1e3' };
+    const state = calc.normalizeState({ companions: [companion, { nickname: 'Ben', limit: '240', spent: 12.5, extra: -0 }, { nickname: 'Cleo', limit: 99.5, spent: 200000, extra: 1 }] }, undefined, NOW);
+    assert.deepEqual(state.companions.map(({ limit, spent, extra }) => [limit, spent, extra]), [
+        [0, 0, 0],
+        [240, 12.5, 0],
+        [0, 0, 1],
+    ]);
+    assert.ok(state.companions.every((entry) => !Object.is(entry.extra, -0)));
+    assert.equal(calc.parseAmount(-0) === 0 && !Object.is(calc.parseAmount(-0), -0), true);
+});
+
+test('Alle Texte werden getrimmt: Profil, Mitreisende und Getränkefelder', () => {
+    const state = calc.normalizeState(
+        {
+            profile: { name: '  Mirco ', nickname: '  Miro  ', duration: 9, packagePrice: 240 },
+            currentDay: { drinks: [{ id: ' G0001 ', name: '  Cola  ', category: ' Soft ', price: 2 }] },
+        },
+        undefined,
+        NOW
+    );
+    assert.deepEqual([state.profile.name, state.profile.nickname], ['Mirco', 'Miro']);
+    assert.deepEqual([state.currentDay.drinks[0].id, state.currentDay.drinks[0].name, state.currentDay.drinks[0].category], ['G0001', 'Cola', 'Soft']);
+    // Nur Leerzeichen zählt als leer und fällt auf den Standard zurück.
+    assert.deepEqual(calc.normalizeProfile({ name: '   ', nickname: '\t', duration: 9, packagePrice: 240 }), { name: 'Gast', nickname: 'Gaston', duration: 9, packagePrice: 240 });
+});
+
+test('Gespeicherte und importierte Getränkepreise: nur Beträge von 0 bis 100.000, sonst 0', () => {
+    const drinks = [-5, 1e12, '0x10', '1e3', 'abc', null, 100001, 5.5, '4.9', 0, 100000].map((price, index) => ({
+        id: `G${index}`,
+        name: 'Test',
+        price,
+        isAI: true,
+    }));
+    const { currentDay } = calc.normalizeState({ currentDay: { drinks } }, undefined, NOW);
+    assert.deepEqual(
+        currentDay.drinks.map((entry) => entry.price),
+        [0, 0, 0, 0, 0, 0, 0, 5.5, 4.9, 0, 100000]
+    );
+    assert.equal(currentDay.total, 100010.4);
 });

@@ -56,8 +56,11 @@ App (Vanilla JS, kein Build-Schritt):
     `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %),
     `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
-  - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
-    `normalizeState`, `aggregateStats`
+  - Zahlen: `parseAmount` (Getränkesummen), `parseWholeNumber`, `parseDuration`,
+    `parsePackagePrice` (ganze Zahlen mit Obergrenze)
+  - Daten: `parseDrinksCsv`, `normalizeDay`,
+    `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
+    eines Mitreisenden), `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
     `backupFileName` (Format `drink-tracker-backup`, `BACKUP_VERSION`)
 - `sw.js`: Service Worker für Offline-Betrieb und automatische Updates. Jede
@@ -102,12 +105,20 @@ Tests und Werkzeuge:
   (Sondergetränke) zählen mit vollem Preis als Zuzahlung und nicht zum Paket.
 - Pakete: All Inclusive (CSV-Spalte `AI`) und Fun (Spalte `F`, alkoholfrei).
   Der Rechenkern kann beide; die Auswahl in der Oberfläche fehlt noch.
-- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Reisetage sind
-  ganze Zahlen ab 1, der Paketpreis ist größer als 0.
+- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Eingaben der
+  Nutzer sind ganze Zahlen: Reisetage 1 bis 365 (`DrinkCalc.parseDuration`),
+  Paketpreis 1 bis 100.000 € (`DrinkCalc.parsePackagePrice`). Cent haben nur
+  Getränkepreise und -summen (`DrinkCalc.parseAmount`, 0 bis 100.000, keine
+  Hex-/Exponentenschreibweise). Absurd große Zahlen werden abgelehnt.
+- Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
+- `data/getraenke.csv` mit einem ungültigen Preis (leer, Text, negativ, über
+  100.000 €) wird als Ganzes verweigert: `parseDrinksCsv` wirft `DrinksCsvError`,
+  die Konsole nennt jede fehlerhafte Zeile, die App zeigt keine Getränke.
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.
-- Gespeicherte Daten älterer Versionen müssen weiter ladbar bleiben.
+- Es gibt keine Altdaten (die App war noch auf keiner Reise im Einsatz): Das
+  Speicherformat darf sich ohne Migration ändern, bis die erste Reise läuft.
 
 ## Betrieb
 

@@ -178,12 +178,28 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
     await page.click('#profile-open-btn');
     await page.waitForSelector('#view-profile:not(.hidden)');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', '']]) {
+    // Beide Felder öffnen auf dem Handy den Ziffernblock und erlauben nur ganze Zahlen ab 1.
+    for (const id of ['prof-duration', 'prof-price']) {
+        const attributes = await page.locator(`#${id}`).evaluate((input) => ({
+            type: input.type,
+            inputmode: input.getAttribute('inputmode'),
+            min: input.getAttribute('min'),
+            max: input.getAttribute('max'),
+            step: input.getAttribute('step'),
+        }));
+        const max = id === 'prof-duration' ? '365' : '100000';
+        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', max, step: '1' }, id);
+    }
+    assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
+
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
         dialogs.length = 0;
+        await page.fill('#prof-nickname', '  Zed  ');
         await page.fill('#prof-duration', duration);
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (mindestens 1) und einen Paketpreis über 0 € angeben.'], `${duration} Tage / ${price} €`);
+        assert.equal(await page.evaluate(() => state.profile.nickname), 'Gaston', 'Spitzname wird bei ungültigen Zahlen nicht übernommen');
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen ganzen Paketpreis (1 bis 100.000 €) angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');
@@ -192,10 +208,14 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
 
 test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async () => {
     dialogs.length = 0;
+    await page.fill('#prof-name', '  Mirco  ');
+    await page.fill('#prof-nickname', '  Gaston  ');
     await page.fill('#prof-duration', '8');
     await page.fill('#prof-price', '200');
     await page.click('#save-profile-btn');
     assert.deepEqual(dialogs, ['Profil aktualisiert!']);
+    const { profile } = await savedState();
+    assert.deepEqual([profile.name, profile.nickname], ['Mirco', 'Gaston'], 'Texte werden getrimmt gespeichert');
     await page.waitForSelector('#view-dashboard:not(.hidden)');
     await expectText('#stats-remaining', '194,50 €');
     await expectText('#status-badge', '3% erreicht');
@@ -203,16 +223,24 @@ test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async
     await expectText('#limit-info', 'Limit verbleibend: 25,00 €');
 });
 
-test('Vergleichstabelle: mehrere Mitreisende, sortiert, ohne Division durch 0', async () => {
+test('Vergleichstabelle: mehrere Mitreisende, sortiert, ungültige Limits abgelehnt', async () => {
     await goTo('dashboard');
     // Mitreisende kommen in der App nur per QR-Scan; der Test übergibt den gescannten Inhalt direkt.
     const accepted = await page.evaluate(() => [
         processScannedCompanion(JSON.stringify(['Anna', 240, 120, 10])),
-        processScannedCompanion(JSON.stringify(['Ben', 0, 50, 0])),
+        processScannedCompanion(JSON.stringify(['Ben', 1000, 50, 0])),
         processScannedCompanion(JSON.stringify(['Cleo', 100, 250, 0])),
         processScannedCompanion('kein json'),
+        // Nicht-Zahlen und fehlende Werte gelten als ungültiger Code und werden nicht gespeichert.
+        processScannedCompanion(JSON.stringify(['Dora', 'abc', 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240, null, 0])),
+        processScannedCompanion(JSON.stringify(['', 240, 1, 0])),
+        // Das Limit ist ein ganzer Paketpreis von 1 bis 100.000 €.
+        processScannedCompanion(JSON.stringify(['Dora', 0, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 100001, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240.5, 1, 0])),
     ]);
-    assert.deepEqual(accepted, [true, true, true, false]);
+    assert.deepEqual(accepted, [true, true, true, false, false, false, false, false, false, false]);
 
     await page.waitForSelector('#social-table-wrapper:not(.hidden)');
     const rows = await page.locator('#social-ranking-body tr').evaluateAll((trs) =>
@@ -221,7 +249,7 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ohne Division durch 0', 
     assert.deepEqual(rows, [
         ['Cleo', '250,00 €', '250%', ''],
         ['Anna', '120,00 €', '50%', ''],
-        ['Ben', '50,00 €', '0%', ''],
+        ['Ben', '50,00 €', '5%', ''],
         ['Gaston (Du)', '5,50 €', '3%', 'ich'],
     ]);
 });
@@ -231,6 +259,9 @@ test('Neustart: Buchungen, Profil und Mitreisende bleiben gespeichert', async ()
     await page.waitForSelector('#category-list .drink-card', { state: 'attached' });
     await expectText('#day-label', 'Tag 2');
     await expectText('#limit-info', 'Limit verbleibend: 25,00 €');
+    // Favoriten werden nach dem Neustart aus den gespeicherten Buchungen aufgebaut.
+    await page.waitForSelector('.favorites-section:not(.hidden)');
+    assert.deepEqual((await page.locator('#fav-grid .fav-name').allTextContents()).map((name) => name.trim()).sort(), ['APPLE CRUMBLE', 'OUZO 12 4 cl']);
     await goTo('dashboard');
     await expectText('#grand-total-display', '5,50 €');
     await expectText('#stats-extra', '4,90 €');
@@ -374,26 +405,40 @@ test('Sicherheit: HTML in einem gescannten Spitznamen wird als Text angezeigt, n
     await goTo('tag');
 });
 
-test('Alte gespeicherte Daten: Zeilennummern-IDs werden übernommen, Favoriten bleiben', async () => {
-    const legacyPage = await openApp({
-        profile: { name: 'Alt', nickname: 'Alt', duration: 9, packagePrice: 240 },
-        archive: [],
-        currentDay: {
-            day: 3,
-            total: 999,
-            drinks: [
-                { id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isNonAlcoholic: true, isAI: true },
-                { id: 'csv-12', name: 'OUZO 12 4 cl', price: 4.9, isAI: false },
-            ],
-        },
-        companions: [],
+test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte, die App startet und zeigt die Tabelle', async () => {
+    const errorsBefore = pageErrors.length;
+    const brokenPage = await openApp({
+        profile: { name: 'Kaputt', nickname: 'Kai', duration: -3, packagePrice: 'abc' },
+        archive: [null, 'kaputt'],
+        currentDay: { day: 1, drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] },
+        companions: [
+            null,
+            'x',
+            { nickname: '   ' },
+            { nickname: 'Anna', limit: 240, spent: 200, extra: 0 },
+            { nickname: 'Ben', limit: 240, spent: 240, extra: 0 },
+            { nickname: 'Cleo', limit: 240, spent: 'abc', extra: 0 },
+        ],
     });
-    await expectText('#day-label', 'Tag 3', legacyPage);
-    await expectText('#total-amount', '5,50 €', legacyPage);
-    await expectText('#limit-info', 'Limit verbleibend: 21,17 €Zuzahlung heute: 4,90 €', legacyPage);
-    const favorites = await legacyPage.locator('#fav-grid .fav-name').allTextContents();
-    assert.deepEqual(favorites.map((name) => name.trim()).sort(), ['APPLE CRUMBLE', 'OUZO 12 4 cl']);
-    await legacyPage.context().close();
+    // Reisetage -3 und Preis 'abc' sind ungültig: Standard 9 Tage / 240 € ergibt 26,67 € Tagesziel.
+    await expectText('#day-label', 'Tag 1', brokenPage);
+    await expectText('#limit-info', 'Limit verbleibend: 21,17 €', brokenPage);
+
+    await brokenPage.click('.nav-item[data-screen="dashboard"]');
+    await brokenPage.waitForSelector('#social-table-wrapper:not(.hidden)');
+    const rows = await brokenPage.locator('#social-ranking-body tr').evaluateAll((trs) =>
+        trs.map((tr) => [tr.querySelector('td').textContent.trim(), tr.querySelector('td:last-child').className])
+    );
+    // Farbklassen: ab 100 % sicher, ab 75 % Warnung, darunter Fehler (gleiche Schwellen wie der Ring).
+    assert.deepEqual(rows.map(([name]) => name), ['Ben', 'Anna', 'Kai (Du)', 'Cleo']);
+    assert.deepEqual(rows.map(([, cls]) => cls.split(' ').pop()), ['text-primary', 'text-warning', 'text-error', 'text-error']);
+
+    const stored = await brokenPage.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
+    assert.deepEqual([stored.profile.duration, stored.profile.packagePrice], [9, 240]);
+    assert.deepEqual(stored.companions.map((companion) => companion.nickname), ['Anna', 'Ben', 'Cleo']);
+    assert.equal(stored.archive.length, 0);
+    assert.equal(pageErrors.length, errorsBefore, pageErrors.slice(errorsBefore).join('\n'));
+    await brokenPage.context().close();
 });
 
 test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {
@@ -663,6 +708,40 @@ test('Update: eine neue Version wird automatisch geladen und ersetzt die alte', 
     } finally {
         overrides.clear();
         await updatePage.context().close();
+    }
+});
+
+test('Fehlerhafte Getränke-CSV: wird verweigert, die Konsole nennt Zeile und Preis', async () => {
+    overrides.set(
+        '/data/getraenke.csv',
+        'ID;Name;Typ;Preis NEU;Alkoholfrei;AI;F\nG0001;COLA;Soft;2,5;;;\nG0002;JACHT;Luxus;100000,01;;;\nG0003;FANTA;Soft;-1;;;\n'
+    );
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+        const badPage = await context.newPage();
+        const consoleErrors = [];
+        const badErrors = [];
+        const badDialogs = [];
+        badPage.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+        badPage.on('pageerror', (error) => badErrors.push(String(error)));
+        badPage.on('dialog', (dialog) => {
+            badDialogs.push(dialog.message());
+            dialog.accept();
+        });
+        await badPage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+        for (let i = 0; i < 50 && badDialogs.length === 0; i++) await badPage.waitForTimeout(100);
+
+        assert.equal(badDialogs.length, 1);
+        assert.match(badDialogs[0], /Getränkeliste.*getraenke\.csv.*fehlerhaft.*Konsole/s);
+        assert.equal(consoleErrors.length, 1);
+        assert.match(consoleErrors[0], /2 Fehler/);
+        assert.match(consoleErrors[0], /Zeile 3 \(G0002, "JACHT"\).*100000,01.*Höchstpreis.*100\.000/s);
+        assert.match(consoleErrors[0], /Zeile 4 \(G0003, "FANTA"\).*"-1"/s);
+        assert.equal(await badPage.locator('#category-list .drink-card').count(), 0, 'keine Getränke aus einer abgelehnten CSV');
+        assert.deepEqual(badErrors, []);
+    } finally {
+        overrides.delete('/data/getraenke.csv');
+        await context.close();
     }
 });
 
