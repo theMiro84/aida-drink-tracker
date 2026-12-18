@@ -4,6 +4,9 @@ const CONFIG = {
     STORAGE_KEY: 'aida_drink_tracker_v1',
 };
 
+// Farbklasse je Fortschrittsstatus aus DrinkCalc.progress
+const STATUS_CLASS = { safe: 'text-primary', warning: 'text-warning', error: 'text-error' };
+
 let state = {
     profile: {
         name: 'Gast',
@@ -106,20 +109,9 @@ function loadState() {
         if (savedData) {
             const parsedData = JSON.parse(savedData);
 
-            state.profile = {
-                name: parsedData.profile?.name || 'Gast',
-                nickname: parsedData.profile?.nickname || CONFIG.DEFAULT_NICKNAME,
-                duration: Number(parsedData.profile?.duration) || 9,
-                packagePrice: Number(parsedData.profile?.packagePrice) || 240,
-            };
-
-            state.companions = Array.isArray(parsedData.companions) ? parsedData.companions : [];
-
-            state.archive = Array.isArray(parsedData.archive)
-                ? parsedData.archive.map((day, index) => normalizeDay(day, index + 1))
-                : [];
-
-            state.currentDay = normalizeDay(parsedData.currentDay, state.archive.length + 1);
+            // Beschädigte oder alte Daten bringt der Rechenkern in die aktuelle Form
+            // (Reisetage ganzzahlig ab 1, Mitreisende gültig, alte IDs migriert).
+            Object.assign(state, DrinkCalc.normalizeState(parsedData));
         } else {
             state.currentDay = createNewDay(1);
         }
@@ -669,16 +661,8 @@ function getSocialPayload() {
 // Verarbeitet einen gescannten String und speichert den Freund
 function processScannedCompanion(jsonString) {
     try {
-        const data = JSON.parse(jsonString);
-        if (Array.isArray(data) && data.length >= 4) {
-            const companion = {
-                nickname: String(data[0]),
-                limit: Number(data[1]),
-                spent: Number(data[2]),
-                extra: Number(data[3]),
-                lastUpdate: new Date().toISOString(),
-            };
-
+        const companion = DrinkCalc.parseCompanionPayload(jsonString);
+        if (companion) {
             // Vorhandenen Freund updaten oder neu hinzufügen
             const index = state.companions.findIndex((c) => c.nickname === companion.nickname);
             if (index >= 0) {
@@ -729,11 +713,8 @@ function renderSocialTable() {
     allUsers.sort((a, b) => b.spent - a.spent);
 
     allUsers.forEach((user) => {
-        const percentage = DrinkCalc.safeRatio(user.spent, user.limit) * 100;
-        let statusClass = 'text-primary';
-        if (percentage >= 100) statusClass = 'text-primary';
-        else if (percentage >= 75) statusClass = 'text-warning';
-        else statusClass = 'text-error';
+        const statusClass = STATUS_CLASS[DrinkCalc.progress(user.spent, user.limit).status];
+        const percent = DrinkCalc.ringProgress(user.spent, user.limit).percent;
 
         const tr = document.createElement('tr');
         if (user.isMe) tr.classList.add('is-me');
@@ -741,7 +722,7 @@ function renderSocialTable() {
         tr.innerHTML = `
             <td class="font-bold">${DrinkCalc.escapeHtml(user.nickname)}</td>
             <td class="text-right">${formatCurrency(user.spent)}</td>
-            <td class="text-right font-bold ${statusClass}">${Math.round(percentage)}%</td>
+            <td class="text-right font-bold ${statusClass}">${percent}%</td>
         `;
         tbody.appendChild(tr);
     });

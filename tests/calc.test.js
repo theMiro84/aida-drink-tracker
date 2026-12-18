@@ -281,3 +281,49 @@ test('Tag normalisieren: isDeparture bleibt nur bei true erhalten', () => {
     }
     assert.equal('isDeparture' in calc.normalizeDay({ day: 2 }), false);
 });
+
+test('QR-Daten eines Mitreisenden: gültiger Inhalt ergibt einen Eintrag', () => {
+    const now = '2027-01-14T09:30:00.000Z';
+    assert.deepEqual(calc.parseCompanionPayload(JSON.stringify(['Anna', 240, 120.5, 10]), now), {
+        nickname: 'Anna',
+        limit: 240,
+        spent: 120.5,
+        extra: 10,
+        lastUpdate: now,
+    });
+    // Limit 0 ist erlaubt (ergibt 0 %, keine Division durch 0); weitere Felder werden ignoriert.
+    assert.equal(calc.parseCompanionPayload('["Ben",0,50,0,"mehr"]', now).limit, 0);
+    assert.equal(typeof calc.parseCompanionPayload('["Cleo",1,2,3]').lastUpdate, 'string');
+    // Zahlen als Text (wie bisher mit Number()) werden als Zahl übernommen.
+    assert.deepEqual(calc.parseCompanionPayload('["Dora","240"," 12.5 ","0"]', now), {
+        nickname: 'Dora',
+        limit: 240,
+        spent: 12.5,
+        extra: 0,
+        lastUpdate: now,
+    });
+});
+
+test('QR-Daten eines Mitreisenden: Nicht-Zahlen, fehlende Felder und fremde Inhalte werden abgelehnt', () => {
+    const rejected = [
+        ['Anna', 'abc', 1, 0],
+        ['Anna', 240, 'abc', 0],
+        ['Anna', 240, 1, 'abc'],
+        ['Anna', null, 1, 0],
+        ['Anna', 240, 1, true],
+        ['Anna', '', 1, 0],
+        ['Anna', '  ', 1, 0],
+        ['Anna', 240, [1], 0],
+        ['Anna', 240, 1],
+        ['', 240, 1, 0],
+        ['   ', 240, 1, 0],
+        [null, 240, 1, 0],
+        [42, 240, 1, 0],
+        [{ a: 1 }, 240, 1, 0],
+        { nickname: 'Anna', limit: 240, spent: 1, extra: 0 },
+        'Anna',
+        null,
+    ].map((payload) => JSON.stringify(payload));
+    rejected.push('kein json', '', 'null', '["Anna",1e999,1,0]', undefined, null, 42);
+    rejected.forEach((text) => assert.equal(calc.parseCompanionPayload(text), null, String(text)));
+});

@@ -211,8 +211,12 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ohne Division durch 0', 
         processScannedCompanion(JSON.stringify(['Ben', 0, 50, 0])),
         processScannedCompanion(JSON.stringify(['Cleo', 100, 250, 0])),
         processScannedCompanion('kein json'),
+        // Nicht-Zahlen und fehlende Werte gelten als ungültiger Code und werden nicht gespeichert.
+        processScannedCompanion(JSON.stringify(['Dora', 'abc', 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240, null, 0])),
+        processScannedCompanion(JSON.stringify(['', 240, 1, 0])),
     ]);
-    assert.deepEqual(accepted, [true, true, true, false]);
+    assert.deepEqual(accepted, [true, true, true, false, false, false, false]);
 
     await page.waitForSelector('#social-table-wrapper:not(.hidden)');
     const rows = await page.locator('#social-ranking-body tr').evaluateAll((trs) =>
@@ -394,6 +398,42 @@ test('Alte gespeicherte Daten: Zeilennummern-IDs werden übernommen, Favoriten b
     const favorites = await legacyPage.locator('#fav-grid .fav-name').allTextContents();
     assert.deepEqual(favorites.map((name) => name.trim()).sort(), ['APPLE CRUMBLE', 'OUZO 12 4 cl']);
     await legacyPage.context().close();
+});
+
+test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte, die App startet und zeigt die Tabelle', async () => {
+    const errorsBefore = pageErrors.length;
+    const brokenPage = await openApp({
+        profile: { name: 'Kaputt', nickname: 'Kai', duration: -3, packagePrice: 'abc' },
+        archive: [null, 'kaputt'],
+        currentDay: { day: 1, drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] },
+        companions: [
+            null,
+            'x',
+            { nickname: '   ' },
+            { nickname: 'Anna', limit: 240, spent: 200, extra: 0 },
+            { nickname: 'Ben', limit: 240, spent: 240, extra: 0 },
+            { nickname: 'Cleo', limit: 240, spent: 'abc', extra: 0 },
+        ],
+    });
+    // Reisetage -3 und Preis 'abc' sind ungültig: Standard 9 Tage / 240 € ergibt 26,67 € Tagesziel.
+    await expectText('#day-label', 'Tag 1', brokenPage);
+    await expectText('#limit-info', 'Limit verbleibend: 21,17 €', brokenPage);
+
+    await brokenPage.click('.nav-item[data-screen="dashboard"]');
+    await brokenPage.waitForSelector('#social-table-wrapper:not(.hidden)');
+    const rows = await brokenPage.locator('#social-ranking-body tr').evaluateAll((trs) =>
+        trs.map((tr) => [tr.querySelector('td').textContent.trim(), tr.querySelector('td:last-child').className])
+    );
+    // Farbklassen: ab 100 % sicher, ab 75 % Warnung, darunter Fehler (gleiche Schwellen wie der Ring).
+    assert.deepEqual(rows.map(([name]) => name), ['Ben', 'Anna', 'Kai (Du)', 'Cleo']);
+    assert.deepEqual(rows.map(([, cls]) => cls.split(' ').pop()), ['text-primary', 'text-warning', 'text-error', 'text-error']);
+
+    const stored = await brokenPage.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
+    assert.deepEqual([stored.profile.duration, stored.profile.packagePrice], [9, 240]);
+    assert.deepEqual(stored.companions.map((companion) => companion.nickname), ['Anna', 'Ben', 'Cleo']);
+    assert.equal(stored.archive.length, 0);
+    assert.equal(pageErrors.length, errorsBefore, pageErrors.slice(errorsBefore).join('\n'));
+    await brokenPage.context().close();
 });
 
 test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {

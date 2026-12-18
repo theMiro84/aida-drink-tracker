@@ -255,6 +255,32 @@
             }));
     }
 
+    // Liest den Inhalt eines gescannten QR-Codes: [Spitzname, Limit, Paket-Gesamt,
+    // Zuzahlung]. Verlangt werden ein Name und endliche Zahlen (auch als Text,
+    // z. B. "240"); alles andere ergibt null, damit keine Nicht-Zahlen (NaN) in
+    // der Vergleichstabelle landen. Limit 0 ist erlaubt, die Tabelle rechnet
+    // über safeRatio.
+    function parseCompanionPayload(text, now = new Date().toISOString()) {
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (error) {
+            return null;
+        }
+        if (!Array.isArray(data) || data.length < 4) return null;
+
+        const [nickname, ...values] = data;
+        if (typeof nickname !== 'string' || nickname.trim() === '') return null;
+        const amounts = values.slice(0, 3).map((value) => {
+            const isNumeric = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+            return isNumeric ? Number(value) : NaN;
+        });
+        if (!amounts.every(Number.isFinite)) return null;
+
+        const [limit, spent, extra] = amounts;
+        return { nickname, limit, spent, extra, lastUpdate: now };
+    }
+
     // Bringt einen kompletten Zustand (aus einer Sicherung) in die aktuelle Form.
     // Summen werden aus den Getränken neu berechnet, unbekannte Felder entfallen.
     function normalizeState(raw, packageType, now = new Date().toISOString()) {
@@ -337,6 +363,7 @@
         BACKUP_VERSION,
         normalizeProfile,
         normalizeState,
+        parseCompanionPayload,
         backupSummary,
         createBackup,
         backupFileName,

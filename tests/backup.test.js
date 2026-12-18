@@ -209,3 +209,36 @@ test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () 
     assert.equal('isDeparture' in result.state.archive[0], false);
     assert.equal(calc.BACKUP_VERSION, 1);
 });
+
+// Der gespeicherte Zustand im Browser (localStorage) kann beschädigt sein. `loadState`
+// verlässt sich auf normalizeState; diese Fälle halten den Vertrag fest.
+test('Beschädigte Speicherdaten: ungültiges Profil fällt auf Standardwerte zurück, Mitreisende bleiben nutzbar', () => {
+    const stored = {
+        profile: { name: 'Alt', nickname: '', duration: -3, packagePrice: 'abc' },
+        archive: [null, 'kaputt', { day: 1, drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }],
+        currentDay: { drinks: [{ id: 'csv-12', price: '4.9' }] },
+        companions: [null, 'x', 7, {}, { nickname: '  ' }, { nickname: 'Anna', limit: 'abc', spent: '12.5', extra: null }],
+    };
+    const state = calc.normalizeState(stored, undefined, NOW);
+    assert.deepEqual(state.profile, { name: 'Alt', nickname: 'Gaston', duration: 9, packagePrice: 240 });
+    assert.deepEqual(state.companions, [{ nickname: 'Anna', limit: 0, spent: 12.5, extra: 0, lastUpdate: NOW }]);
+    assert.equal(state.archive.length, 1);
+    assert.equal(state.archive[0].drinks[0].id, 'G0001');
+    assert.equal(state.currentDay.day, 2);
+    assert.equal(state.currentDay.drinks[0].id, 'G0013');
+    state.companions.forEach((companion) => assert.ok(Number.isFinite(companion.spent) && Number.isFinite(companion.limit)));
+
+    [-3, 0, 2.5, NaN, 'abc', null].forEach((duration) => {
+        assert.equal(calc.normalizeState({ profile: { duration } }, undefined, NOW).profile.duration, 9, String(duration));
+    });
+});
+
+test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen leeren, ladbaren Zustand', () => {
+    for (const stored of [null, undefined, 'text', 42, [], { companions: 'x', archive: 'y', currentDay: 'z' }]) {
+        const state = calc.normalizeState(stored, undefined, NOW);
+        assert.deepEqual(state.companions, [], String(stored));
+        assert.deepEqual(state.archive, [], String(stored));
+        assert.equal(state.currentDay.day, 1, String(stored));
+        assert.equal(state.profile.duration, 9, String(stored));
+    }
+});

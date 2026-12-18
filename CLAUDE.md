@@ -57,7 +57,8 @@ App (Vanilla JS, kein Build-Schritt):
     `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
-    `normalizeState`, `aggregateStats`
+    `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
+    eines Mitreisenden), `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
     `backupFileName` (Format `drink-tracker-backup`, `BACKUP_VERSION`)
 - `sw.js`: Service Worker für Offline-Betrieb und automatische Updates. Jede
