@@ -34,5 +34,6 @@ Status: vorgemerkt (nicht umsetzen).
 - Buchungs-Rückmeldung: Kachel-Einfärbung reicht laut Nutzer, nichts weiter zu tun.
 - Reisetage / Abreisetag: Abreisetag mit Tag 1 verrechnet (Feld `isDeparture`,
   `DrinkCalc.goalTotal`); Reisetage im Profil sind "laut Paket".
-- Scanner-Fenster (Social Sync): flaches 4:3-Kamerabild, Stopp-Button bleibt
-  sichtbar (sticky), aktiver Scan in Rot. Auf dem iPhone noch zu bestätigen.
+- Scanner-Fenster (Social Sync): Stopp-Button bleibt sichtbar (sticky) und ist
+  im aktiven Scan rot. Auf dem iPhone bleibt das Kamerabild hoch (Safari
+  ignoriert 4:3); der Button überlappt den Bildrand, vom Nutzer so akzeptiert.
