@@ -282,3 +282,18 @@ test('Alle Texte werden getrimmt: Profil, Mitreisende und Getränkefelder', () =
     // Nur Leerzeichen zählt als leer und fällt auf den Standard zurück.
     assert.deepEqual(calc.normalizeProfile({ name: '   ', nickname: '\t', duration: 9, packagePrice: 240 }), { name: 'Gast', nickname: 'Gaston', duration: 9, packagePrice: 240 });
 });
+
+test('Gespeicherte und importierte Getränkepreise: nur Beträge von 0 bis 100.000, sonst 0', () => {
+    const drinks = [-5, 1e12, '0x10', '1e3', 'abc', null, 100001, 5.5, '4.9', 0, 100000].map((price, index) => ({
+        id: `G${index}`,
+        name: 'Test',
+        price,
+        isAI: true,
+    }));
+    const { currentDay } = calc.normalizeState({ currentDay: { drinks } }, undefined, NOW);
+    assert.deepEqual(
+        currentDay.drinks.map((entry) => entry.price),
+        [0, 0, 0, 0, 0, 0, 0, 5.5, 4.9, 0, 100000]
+    );
+    assert.equal(currentDay.total, 100010.4);
+});

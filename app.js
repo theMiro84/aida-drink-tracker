@@ -147,7 +147,7 @@ function addDrink(drink) {
         id: String(drink.id || 'custom'),
         name: String(drink.name),
         category: String(drink.category || 'Sonstiges'),
-        price: Number(drink.price) || 0,
+        price: DrinkCalc.parseAmount(drink.price) ?? 0,
         isNonAlcoholic: drink.isNonAlcoholic === true,
         isAI: drink.isAI === true,
         isF: drink.isF === true,

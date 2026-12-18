@@ -154,7 +154,7 @@
                   id: migrateDrinkId(textOr(typeof drink.id === 'number' ? String(drink.id) : drink.id, 'unknown')),
                   name: textOr(drink.name, 'Unbekanntes Getränk'),
                   category: textOr(drink.category, 'Sonstiges'),
-                  price: toAmount(drink.price),
+                  price: parseAmount(drink.price) ?? 0,
                   isNonAlcoholic: drink.isNonAlcoholic === true,
                   isAI: drink.isAI === true,
                   isF: drink.isF === true,
