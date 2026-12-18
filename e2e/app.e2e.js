@@ -587,12 +587,12 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     // Tag 1: APPLE CRUMBLE (5,50 €), Ziel 10 €.
     await book('APPLE CRUMBLE');
     await expectText('#total-amount', '5,50 €', trip);
-    await expectText('#next-day-btn', 'Nächster Tag\narrow_forward', trip);
+    await expectText('#next-day-label', 'Nächster Tag', trip);
     await trip.click('#next-day-btn');
     await expectText('#day-label', 'Tag 2', trip);
 
     // Letzter Reisetag: der Button führt zum Abreisetag.
-    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await expectText('#next-day-label', 'Abreisetag starten', trip);
     await trip.click('#next-day-btn');
     assert.match(dialogLog.at(-1), /Abreisetag starten\?\nEr wird mit Tag 1 verrechnet/);
     await expectText('#day-label', 'Abreise', trip);
@@ -641,7 +641,7 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     await trip.click('#undo-btn');
     assert.match(dialogLog.at(-1), /Tag 2 wieder aus dem Archiv/);
     await expectText('#day-label', 'Tag 2', trip);
-    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await expectText('#next-day-label', 'Abreisetag starten', trip);
     await trip.context().close();
 });
 

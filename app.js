@@ -26,8 +26,7 @@ function renderProfile() {
     document.getElementById('prof-nickname').value = state.profile.nickname;
     document.getElementById('prof-duration').value = state.profile.duration;
     // Deutsche Schreibweise: Komma, bei Cent immer zwei Stellen ("244,30").
-    const price = state.profile.packagePrice;
-    document.getElementById('prof-price').value = (Number.isInteger(price) ? String(price) : price.toFixed(2)).replace('.', ',');
+    document.getElementById('prof-price').value = DrinkCalc.formatPackagePriceInput(state.profile.packagePrice);
 }
 
 function saveProfileData() {
@@ -150,12 +149,12 @@ function saveState() {
 // --- 4. AKTIONEN ---
 
 function addDrink(drink) {
-    if (!drink || !drink.name) return;
+    if (!drink || !String(drink.name ?? '').trim()) return;
 
     state.currentDay.drinks.push({
-        id: String(drink.id || 'custom'),
-        name: String(drink.name),
-        category: String(drink.category || 'Sonstiges'),
+        id: String(drink.id || 'custom').trim() || 'custom',
+        name: String(drink.name).trim(),
+        category: String(drink.category || 'Sonstiges').trim() || 'Sonstiges',
         price: DrinkCalc.parseAmount(drink.price) ?? 0,
         isNonAlcoholic: drink.isNonAlcoholic === true,
         isAI: drink.isAI === true,
@@ -922,8 +921,8 @@ function updateUI() {
     renderDayRing();
 
     if (elements.nextDayBtn) {
-        const label = elements.nextDayBtn.firstChild;
-        if (label && label.nodeType === Node.TEXT_NODE) label.textContent = isLastTravelDay() ? 'Abreisetag starten\n' : 'Nächster Tag\n';
+        const label = document.getElementById('next-day-label');
+        if (label) label.textContent = isLastTravelDay() ? 'Abreisetag starten' : 'Nächster Tag';
         elements.nextDayBtn.disabled = state.currentDay.isDeparture === true;
     }
 

@@ -250,6 +250,31 @@ test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen lee
     }
 });
 
+test('Tageszahlen: nur ganze Zahlen von 1 bis 366 bleiben, sonst gilt die Reihenfolge im Archiv', () => {
+    const days = [1.5, -3, 0, 367, 1e308, 'abc', null].map((day) => ({ day, drinks: [] }));
+    const state = calc.normalizeState({ archive: days, currentDay: { day: -3, drinks: [] } }, undefined, NOW);
+    assert.deepEqual(state.archive.map((day) => day.day), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(state.currentDay.day, 8);
+    assert.equal(calc.normalizeDay({ day: 366 }, 1, undefined, NOW).day, 366);
+    // normalizeDay prüft den Bereich selbst (app.js ruft es auch einzeln auf): ungültig heißt Ersatzzahl.
+    [1.5, -3, 0, 367, 1e308, Infinity, NaN, 'abc', null, undefined, {}, true, false, [2], ['2'], '1e1', '0x2'].forEach((value) => {
+        assert.equal(calc.normalizeDay({ day: value }, 4, undefined, NOW).day, 4, String(value));
+    });
+    assert.equal(calc.normalizeDay({ day: '2' }, 4, undefined, NOW).day, 2);
+});
+
+test('Tageszahlen: Archiv und aktueller Tag werden fortlaufend ab 1 nummeriert, auch bei falschen Zahlen', () => {
+    const day = (number, isDeparture) => ({ day: number, drinks: [], ...(isDeparture ? { isDeparture: true } : {}) });
+    // Der erste Archiv-Tag trägt 2 statt 1, der aktuelle Tag 9 statt 3: beides gültige Zahlen, aber falsch.
+    const state = calc.normalizeState({ archive: [day(2), day(2)], currentDay: day(9, true) }, undefined, NOW);
+    assert.deepEqual(state.archive.map((entry) => entry.day), [1, 2]);
+    assert.equal(state.currentDay.day, 3);
+    assert.equal(state.currentDay.isDeparture, true);
+    // Damit findet goalTotal am Abreisetag Tag 1 wieder.
+    const withDrinks = calc.normalizeState({ archive: [{ day: 2, drinks: [drink(10)] }], currentDay: day(7, true) }, undefined, NOW);
+    assert.equal(calc.goalTotal(withDrinks.archive, withDrinks.currentDay), 10);
+});
+
 test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
     const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
     assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);

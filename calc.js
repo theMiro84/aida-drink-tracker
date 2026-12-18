@@ -66,6 +66,13 @@
         return parsePackagePrice(typeof trimmed === 'string' && /^\d+,\d+$/.test(trimmed) ? trimmed.replace(',', '.') : trimmed);
     }
 
+    // Gegenstück zu parsePackagePriceInput: Paketpreis für das Profilfeld, mit Komma
+    // statt Punkt, ganzzahlig ohne Nachkommastellen, sonst immer mit zwei ("244,30").
+    function formatPackagePriceInput(price) {
+        const amount = toAmount(price);
+        return (Number.isInteger(amount) ? String(amount) : amount.toFixed(2)).replace('.', ',');
+    }
+
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
     function roundMoney(value) {
         return Math.round((toAmount(value) + Number.EPSILON) * 100) / 100;
@@ -171,7 +178,7 @@
             : [];
 
         return {
-            day: Number(source.day) || fallbackDayNumber,
+            day: parseWholeNumber(source.day, MAX_DURATION + 1) ?? fallbackDayNumber,
             date: textOr(source.date, now),
             drinks,
             total: sumIncluded(drinks, packageType),
@@ -348,14 +355,16 @@
 
     // Bringt einen kompletten Zustand (aus einer Sicherung) in die aktuelle Form.
     // Summen werden aus den Getränken neu berechnet, unbekannte Felder entfallen.
+    // Tageszahlen folgen der Reihenfolge (Archiv 1, 2, 3 ..., dann der aktuelle Tag):
+    // goalTotal, isLastTravelDay und startNewDay verlassen sich darauf.
     function normalizeState(raw, packageType, now = new Date().toISOString()) {
         const source = isPlainObject(raw) ? raw : {};
         const archive = Array.isArray(source.archive)
-            ? source.archive.filter(isPlainObject).map((day, index) => normalizeDay(day, index + 1, packageType, now))
+            ? source.archive.filter(isPlainObject).map((day, index) => normalizeDay({ ...day, day: index + 1 }, index + 1, packageType, now))
             : [];
         return {
             profile: normalizeProfile(source.profile),
-            currentDay: normalizeDay(isPlainObject(source.currentDay) ? source.currentDay : null, archive.length + 1, packageType, now),
+            currentDay: normalizeDay({ ...(isPlainObject(source.currentDay) ? source.currentDay : null), day: archive.length + 1 }, archive.length + 1, packageType, now),
             archive,
             companions: normalizeCompanions(source.companions, now),
         };
@@ -433,6 +442,7 @@
         parseDuration,
         parsePackagePrice,
         parsePackagePriceInput,
+        formatPackagePriceInput,
         normalizeProfile,
         normalizeState,
         parseCompanionPayload,
