@@ -107,7 +107,7 @@ function calculateTotalExtra(drinks) {
 }
 
 function createNewDay(dayNumber) {
-    return normalizeDay({ day: dayNumber });
+    return normalizeDay({ day: dayNumber }, dayNumber);
 }
 
 // --- 2. AGGREGATION FÜR SPÄTERE AUSWERTUNGEN ---

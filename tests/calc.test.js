@@ -417,6 +417,12 @@ test('Quotienten laufen nie über: winzige Nenner werden gedeckelt, nicht auf 0 
     assert.ok(Number.isFinite(ring.percent) && Number.isFinite(ring.angle));
 });
 
+test('Tageszahl: gültig sind 1 bis 366, sonst gilt der Ersatzwert, auch über 366 hinaus', () => {
+    assert.equal(calc.normalizeDay({ day: 366 }, 1).day, 366);
+    assert.equal(calc.normalizeDay({ day: 367 }, 367).day, 367);
+    assert.equal(calc.normalizeDay({ day: 367 }).day, 1);
+});
+
 test('Paketpreis-Eingabe: deutsches Komma wird als Dezimalzeichen gelesen', () => {
     [['244,30', 244.3], ['244.30', 244.3], [' 244,3 ', 244.3], ['240', 240], ['1,5', 1.5], ['100000,00', 100000], [240, 240]].forEach(([input, expected]) => {
         assert.equal(calc.parsePackagePriceInput(input), expected, String(input));
