@@ -86,6 +86,17 @@
         };
     }
 
+    // Ring im Stil der Aktivitätsringe: läuft über 100 % hinaus.
+    // percent und angle sind ungedeckelt; angle ist der absolute Winkel
+    // (Verhältnis × 360°, auf 0,01° gerundet). Ungültige Eingaben ergeben 0.
+    function ringProgress(spent, limit) {
+        const ratio = Math.max(safeRatio(spent, limit), 0);
+        return {
+            percent: Math.round(ratio * 100),
+            angle: Math.round(ratio * 360 * 100) / 100,
+        };
+    }
+
     // Alte Einträge nutzten die CSV-Zeilennummer als ID (`csv-0` = erste Zeile).
     // Die stabilen IDs wurden in genau dieser Reihenfolge vergeben.
     function migrateDrinkId(id) {
@@ -318,6 +329,7 @@
         sumIncluded,
         sumExtra,
         progress,
+        ringProgress,
         migrateDrinkId,
         normalizeDay,
         aggregateStats,

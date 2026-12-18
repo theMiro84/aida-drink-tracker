@@ -278,11 +278,50 @@ function switchScreen(screenId) {
 
     isOverviewVisible = screenId === 'dashboard';
 
-    if (isOverviewVisible) renderOverview();
+    if (isOverviewVisible) renderOverview(true);
+    if (screenId === 'tag') renderDayRing(true);
     if (screenId === 'history') renderHistory();
 }
 
-function renderOverview() {
+// Fortschrittsringe: Der Bogen (index.html, .ring-arc) hängt an einem einzigen
+// Wert, dem absoluten Winkel --a (ungedeckelt). Alles andere leitet das CSS ab.
+// Die Füllanimation läuft hier als ein Tween dieses einen Werts.
+const RING_TWEEN_MS = 1000;
+const ringStates = new WeakMap();
+
+function setRingAngle(el, status, target, fromZero) {
+    const angle = Number.isFinite(target) && target > 0 ? target : 0;
+    const ring = ringStates.get(el) || { value: 0, frame: 0 };
+    ringStates.set(el, ring);
+    cancelAnimationFrame(ring.frame);
+    if (fromZero) ring.value = 0;
+
+    el.dataset.status = status;
+    el.dataset.angle = String(Math.round(angle));
+
+    const paint = (value) => {
+        ring.value = value;
+        el.style.setProperty('--a', value.toFixed(2));
+        el.classList.toggle('ring-idle', value <= 0);
+    };
+
+    const from = ring.value;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || Math.abs(angle - from) < 0.01) {
+        paint(angle);
+        return;
+    }
+    paint(from);
+    const start = performance.now();
+    const step = (now) => {
+        const t = Math.min((now - start) / RING_TWEEN_MS, 1);
+        paint(from + (angle - from) * (1 - Math.pow(1 - t, 3)));
+        if (t < 1) ring.frame = requestAnimationFrame(step);
+    };
+    ring.frame = requestAnimationFrame(step);
+}
+
+function renderOverview(replay = false) {
     const stats = getAggregatedStats();
 
     const limit = state.profile.packagePrice;
@@ -290,8 +329,8 @@ function renderOverview() {
     const extra = stats.grandTotalExtra; // Zuzahlungen
     const overall = DrinkCalc.progress(spent, limit);
     const remaining = overall.remaining;
-    const circumference = 691; // Länge des SVG Rings
     const percentage = overall.ratio;
+    const ringState = DrinkCalc.ringProgress(spent, limit);
 
     document.getElementById('grand-total-display').textContent = formatCurrency(spent);
 
@@ -302,17 +341,12 @@ function renderOverview() {
     if (statsRemainingEl) statsRemainingEl.textContent = formatCurrency(remaining);
 
     const ring = document.getElementById('overall-progress-ring');
-    if (ring) {
-        const offset = circumference - percentage * circumference;
-        ring.style.strokeDashoffset = offset;
-
-        ring.style.stroke = `var(--color-${overall.status})`;
-    }
+    if (ring) setRingAngle(ring, overall.status, ringState.angle, replay);
 
     const badge = document.getElementById('status-badge');
     if (badge) {
         badge.className = percentage >= 1 ? 'badge-blue' : 'badge-amber';
-        badge.textContent = `${Math.round(percentage * 100)}% erreicht`;
+        badge.textContent = `${ringState.percent}% erreicht`;
     }
 
     document.getElementById('total-drinks-count').textContent = `Gesamtanzahl: ${stats.totalDrinks}`;
@@ -842,6 +876,13 @@ function onScanFailure() {
     // Ignorieren, passiert bei jedem Frame ohne QR Code
 }
 
+function renderDayRing(replay = false) {
+    const total = state.currentDay.total;
+    const goal = getDailyGoal();
+    const ring = document.getElementById('progress-ring');
+    if (ring) setRingAngle(ring, DrinkCalc.progress(total, goal).status, DrinkCalc.ringProgress(total, goal).angle, replay);
+}
+
 function updateUI() {
     if (elements.dayLabel) elements.dayLabel.textContent = `Tag ${state.currentDay.day}`;
     elements.totalAmount.textContent = formatCurrency(state.currentDay.total);
@@ -857,17 +898,9 @@ function updateUI() {
     renderHistory();
     if (isOverviewVisible) renderOverview();
 
-    const goal = getDailyGoal();
-    const total = state.currentDay.total;
-    const today = DrinkCalc.progress(total, goal);
-    const percentage = today.ratio;
-    const ring = document.getElementById('progress-ring');
-    if (ring) {
-        const offset = 477 - percentage * 477;
-        ring.style.strokeDashoffset = offset;
-        ring.style.stroke = `var(--color-${today.status})`;
-    }
+    renderDayRing();
 
+    const today = DrinkCalc.progress(state.currentDay.total, getDailyGoal());
     const remaining = today.remaining;
     const limitInfo = document.getElementById('limit-info');
     if (limitInfo) {

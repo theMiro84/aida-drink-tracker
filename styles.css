@@ -24,6 +24,14 @@
     --color-warning: #e08c00; /* = tertiary-container */
     --color-safe: #004e8b; /* = primary-container */
 
+    /* Ring-Verlauf je Status: dunkler Anfang, heller Kopf */
+    --ring-safe-dark: #003866;
+    --ring-safe-light: #3d9bf0;
+    --ring-warning-dark: #a85f00;
+    --ring-warning-light: #ffc247;
+    --ring-error-dark: #85100f;
+    --ring-error-light: #ff6f61;
+
     /* ─── Typografie ────────────────────────────────────────────── */
     --font-display: 'Plus Jakarta Sans', sans-serif;
     --font-body: 'Inter', sans-serif;
@@ -51,9 +59,7 @@
     --radius-full: 9999px; /* Pills */
 
     /* ─── Nautical Ring ─────────────────────────────────────────── */
-    --ring-stroke: 8; /* px, unitlos für SVG stroke-width */
-    --ring-circumference-sm: 477; /* 2π × 76 ≈ 477  (Tag-Ring) */
-    --ring-circumference-lg: 691; /* 2π × 110 ≈ 691 (Dashboard-Ring) */
+    --ring-stroke: 8; /* SVG-Einheiten, unitlos */
 
     --shadow-float: 0 4px 12px rgba(28, 27, 27, 0.04);
 
@@ -406,6 +412,9 @@ main {
 ═══════════════════════════════════════════════════════════════ */
 
 .ring-container {
+    --ring-size: 180; /* px */
+    --ring-vb: 176; /* viewBox-Breite des SVG-Tracks */
+    --ring-r-units: 76; /* Radius in viewBox-Einheiten */
     position: relative;
     width: 180px;
     height: 180px;
@@ -416,6 +425,9 @@ main {
 }
 
 .ring-container-lg {
+    --ring-size: 256;
+    --ring-vb: 256;
+    --ring-r-units: 110;
     position: relative;
     width: 256px;
     height: 256px;
@@ -437,22 +449,101 @@ main {
     stroke-width: var(--ring-stroke);
 }
 
-.ring-fill {
-    fill: none;
-    stroke: var(--primary);
-    stroke-width: var(--ring-stroke);
-    stroke-linecap: round;
-    transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+/* Fortschrittsbogen: ein Element mit einem Winkel-Verlauf (dunkel am Anfang, hell
+   an der Spitze). app.js schreibt nur --a (absoluter Winkel in Grad, ungedeckelt)
+   und data-status; Verlaufsstart, Bogenlänge und Kopfdrehung leitet CSS daraus ab.
+   Ab 360° läuft derselbe Bogen weiter, die Spitze überlappt den Anfang. */
+.ring-arc {
+    --a: 0;
+    --ring-dark: var(--ring-safe-dark);
+    --ring-light: var(--ring-safe-light);
+    --r: calc(var(--ring-size) * var(--ring-r-units) / var(--ring-vb) * 1px);
+    --w: calc(var(--ring-size) * var(--ring-stroke) / var(--ring-vb) * 1px);
+    --ring-inner: calc(var(--r) - var(--w) / 2);
+    --ring-outer: calc(var(--r) + var(--w) / 2);
+    display: none;
+    position: absolute;
+    inset: 0;
+    /* Klammer auf die Ringform: Der Schatten des Kopfes fällt nur auf den Ring */
+    -webkit-mask-image: radial-gradient(circle, transparent calc(var(--ring-inner) - 0.5px), #000 var(--ring-inner), #000 var(--ring-outer), transparent calc(var(--ring-outer) + 0.5px));
+    mask-image: radial-gradient(circle, transparent calc(var(--ring-inner) - 0.5px), #000 var(--ring-inner), #000 var(--ring-outer), transparent calc(var(--ring-outer) + 0.5px));
 }
 
-#progress-ring {
-    stroke-dasharray: var(--ring-circumference-sm);
-    stroke-dashoffset: var(--ring-circumference-sm);
+.ring-arc[data-status="warning"] {
+    --ring-dark: var(--ring-warning-dark);
+    --ring-light: var(--ring-warning-light);
 }
 
-#overall-progress-ring {
-    stroke-dasharray: var(--ring-circumference-lg);
-    stroke-dashoffset: var(--ring-circumference-lg);
+.ring-arc[data-status="error"] {
+    --ring-dark: var(--ring-error-dark);
+    --ring-light: var(--ring-error-light);
+}
+
+/* Ohne conic-gradient/mask bleibt nur der graue Track, die Zahl genügt. */
+@supports (background: conic-gradient(red, blue)) and ((mask-image: radial-gradient(red, blue)) or (-webkit-mask-image: radial-gradient(red, blue))) {
+    .ring-arc {
+        display: block;
+    }
+}
+
+.ring-sweep {
+    position: absolute;
+    inset: 0;
+    background: conic-gradient(
+        from calc(max(0, var(--a) - 360) * 1deg),
+        var(--ring-dark) 0deg,
+        var(--ring-light) calc(min(var(--a), 360) * 1deg),
+        transparent calc(min(var(--a), 360) * 1deg)
+    );
+    -webkit-mask-image: radial-gradient(circle, transparent calc(var(--ring-inner) - 0.5px), #000 var(--ring-inner), #000 var(--ring-outer), transparent calc(var(--ring-outer) + 0.5px));
+    mask-image: radial-gradient(circle, transparent calc(var(--ring-inner) - 0.5px), #000 var(--ring-inner), #000 var(--ring-outer), transparent calc(var(--ring-outer) + 0.5px));
+}
+
+/* Kappen liegen auf der Mittellinie des Rings, die Drehung um die Mitte setzt sie. */
+.ring-turn {
+    position: absolute;
+    inset: 0;
+    transform: rotate(calc(max(0, var(--a) - 360) * 1deg));
+}
+
+.ring-turn-head {
+    transform: rotate(calc(var(--a) * 1deg));
+    /* Versatz in Laufrichtung (dreht mit dem Kopf); erst kurz vor dem Überlappen (ab ~330°) sichtbar */
+    /* Nur die Hälfte vor der Kappenrückseite zeigen: Der Schatten darf hinten keine Kante erzeugen */
+    clip-path: inset(0 0 0 calc(50% - 1px));
+    filter: drop-shadow(4px 0 3px rgb(0 0 0 / calc(min(max(var(--a) - 330, 0) / 30, 1) * 0.8)));
+}
+
+/* Runde Enden als Halbscheiben (Durchmesser = Ringdicke, auf der Mittellinie): die Kopfkappe
+   deckt nur die vordere Hälfte in Laufrichtung, die Startkappe nur die hintere. Die Rückseite
+   der Kopfkappe liegt 1px über dem Verlaufsende (gleiche Farbe, keine Naht) und hat keinen Rand.
+   Die Startkappe liegt unter dem Verlauf, damit sie bei ~100 % und darüber nicht neben der Spitze
+   herausragt; der Kopf deckt sie dort ab. */
+.ring-cap {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - var(--r));
+    height: var(--w);
+    margin-top: calc(var(--w) / -2);
+}
+
+.ring-cap-start {
+    width: calc(var(--w) / 2);
+    margin-left: calc(var(--w) / -2);
+    border-radius: calc(var(--w) / 2) 0 0 calc(var(--w) / 2);
+    background: var(--ring-dark);
+}
+
+.ring-cap-head {
+    width: calc(var(--w) / 2 + 1px);
+    margin-left: -1px;
+    border-radius: 0 calc(var(--w) / 2) calc(var(--w) / 2) 0;
+    background: var(--ring-light);
+}
+
+/* Ohne Fortschritt ganz ausblenden: Kappen und Schatten ließen sonst einen Fleck stehen. */
+.ring-arc.ring-idle {
+    visibility: hidden;
 }
 
 .ring-info {

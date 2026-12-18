@@ -68,8 +68,12 @@
                     <div class="ring-container">
                         <svg class="nautical-ring" viewBox="0 0 176 176">
                             <circle class="ring-track" cx="88" cy="88" r="76"></circle>
-                            <circle id="progress-ring" class="ring-fill" cx="88" cy="88" r="76"></circle>
                         </svg>
+                        <div id="progress-ring" class="ring-arc ring-idle" data-status="error" data-angle="0" aria-hidden="true">
+                            <div class="ring-turn"><div class="ring-cap ring-cap-start"></div></div>
+                            <div class="ring-sweep"></div>
+                            <div class="ring-turn ring-turn-head"><div class="ring-cap ring-cap-head"></div></div>
+                        </div>
                         <div class="ring-info">
                             <span id="total-amount" class="display-lg">0,00 €</span>
                             <span class="label-xs">Heute ausgegeben</span>
@@ -93,13 +97,6 @@
                     </div>
                 </section>
 
-                <section class="favorites-section">
-                    <div class="section-header">
-                        <h3 class="section-label">Favoriten</h3>
-                    </div>
-                    <div id="fav-grid" class="favorites-grid"></div>
-                </section>
-
                 <section class="search-section">
                     <div class="search-bar">
                         <span class="material-symbols-outlined search-icon">search</span>
@@ -110,6 +107,13 @@
                     </div>
                 </section>
 
+                <section class="favorites-section">
+                    <div class="section-header">
+                        <h3 class="section-label">Favoriten</h3>
+                    </div>
+                    <div id="fav-grid" class="favorites-grid"></div>
+                </section>
+
                 <section class="category-section" id="category-list"></section>
             </section>
 
@@ -118,8 +122,12 @@
                     <div class="ring-container-lg">
                         <svg class="nautical-ring" viewBox="0 0 256 256">
                             <circle class="ring-track" cx="128" cy="128" r="110"></circle>
-                            <circle id="overall-progress-ring" class="ring-fill" cx="128" cy="128" r="110"></circle>
                         </svg>
+                        <div id="overall-progress-ring" class="ring-arc ring-idle" data-status="error" data-angle="0" aria-hidden="true">
+                            <div class="ring-turn"><div class="ring-cap ring-cap-start"></div></div>
+                            <div class="ring-sweep"></div>
+                            <div class="ring-turn ring-turn-head"><div class="ring-cap ring-cap-head"></div></div>
+                        </div>
                         <div class="ring-info">
                             <span class="label-xs">Paket-Limit</span>
                             <span id="grand-total-display" class="display-xl">0 €</span>
