@@ -199,10 +199,12 @@ Abgesichert sind:
 - Abreisetag: Reisetage laut Paket (AIDA zählt Nächte); der Abreisetag ist ein eigener Tag, der mit Tag 1 gegen ein Tagesziel verrechnet wird, die Gesamtbilanz nutzt weiter den Paketpreis
 - Gesamtbilanz gegen den Paketpreis, nicht gegen die Summe der Tagesziele
 - Sondergetränke außerhalb des Pakets: voller Preis als Zuzahlung, kein Beitrag zum Paket
+- Eingaben im Profil sind ganze Zahlen: Reisetage 1 bis 365, Paketpreis 1 bis 100.000 €; Cent gibt es nur bei Getränkepreisen; Texte werden getrimmt
 - keine Division durch 0
 - Getränkedaten: Schema, eindeutige IDs, gültige Preise und Kennzeichen
+- Eine Getränke-CSV mit ungültigem Preis (negativ, über 100.000 €, kein Betrag) wird als Ganzes verweigert; die Konsole nennt die fehlerhaften Zeilen
 
-`npm run test:e2e` bedient die App in einem echten Browser (Chromium über Playwright): Getränke buchen, Sondergetränk, Favoriten, Rückgängig, Historie, Tagesabschluss, Dashboard, Profil-Prüfung, Vergleichstabelle, Speichern über einen Neustart und die Übernahme alter gespeicherter Daten. Einmalige Einrichtung: `npm install` und `npx playwright install chromium`. Dazu kommen der Start ohne Netz, das automatische Update auf eine neue Version und das Einlesen des eigenen QR-Codes. Mit `BROWSER=webkit npm run test:e2e` läuft derselbe Test mit der Technik von Safari (einmalig `npx playwright install webkit`). Anfragen an fremde Server lässt der Test nicht zu; Kamera und QR-Scan sind nicht abgedeckt.
+`npm run test:e2e` bedient die App in einem echten Browser (Chromium über Playwright): Getränke buchen, Sondergetränk, Favoriten, Rückgängig, Historie, Tagesabschluss, Dashboard, Profil-Prüfung, Vergleichstabelle und Speichern über einen Neustart. Einmalige Einrichtung: `npm install` und `npx playwright install chromium`. Dazu kommen der Start ohne Netz, das automatische Update auf eine neue Version und das Einlesen des eigenen QR-Codes. Mit `BROWSER=webkit npm run test:e2e` läuft derselbe Test mit der Technik von Safari (einmalig `npx playwright install webkit`). Anfragen an fremde Server lässt der Test nicht zu; Kamera und QR-Scan sind nicht abgedeckt.
 
 `npm run test:all` führt beides aus.
 

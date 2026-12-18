@@ -50,12 +50,12 @@
                 <div class="stats-grid">
                     <div class="input-group">
                         <label class="label-xs" for="prof-duration">Reisetage laut Paket</label>
-                        <input type="number" id="prof-duration" class="profile-input" min="1" />
+                        <input type="number" id="prof-duration" class="profile-input" inputmode="numeric" min="1" max="365" step="1" />
                         <span class="label-xs text-outline">wie auf der Buchung, AIDA zählt Nächte</span>
                     </div>
                     <div class="input-group">
-                        <label class="label-xs">Paketpreis (€)</label>
-                        <input type="number" id="prof-price" class="profile-input" step="0.01" />
+                        <label class="label-xs" for="prof-price">Paketpreis (€)</label>
+                        <input type="number" id="prof-price" class="profile-input" inputmode="numeric" min="1" max="100000" step="1" />
                     </div>
                 </div>
 

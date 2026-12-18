@@ -4,6 +4,9 @@ const CONFIG = {
     STORAGE_KEY: 'aida_drink_tracker_v1',
 };
 
+// Farbklasse je Fortschrittsstatus aus DrinkCalc.progress
+const STATUS_CLASS = { safe: 'text-primary', warning: 'text-warning', error: 'text-error' };
+
 let state = {
     profile: {
         name: 'Gast',
@@ -26,19 +29,26 @@ function renderProfile() {
 }
 
 function saveProfileData() {
-    state.profile.name = document.getElementById('prof-name').value || 'Gast';
-    state.profile.nickname = document.getElementById('prof-nickname').value || CONFIG.DEFAULT_NICKNAME;
-    const duration = Number(document.getElementById('prof-duration').value);
-    const packagePrice = Number(document.getElementById('prof-price').value);
+    const duration = DrinkCalc.parseDuration(document.getElementById('prof-duration').value);
+    const packagePrice = DrinkCalc.parsePackagePrice(document.getElementById('prof-price').value);
 
-    // Ohne ganze Reisetage (mindestens einen) und einen positiven Paketpreis lässt sich kein Tagesziel berechnen.
-    if (!Number.isInteger(duration) || duration < 1 || !(packagePrice > 0)) {
-        alert('Bitte ganze Reisetage (mindestens 1) und einen Paketpreis über 0 € angeben.');
+    // Ohne gültige Reisetage und gültigen Paketpreis lässt sich kein Tagesziel berechnen;
+    // dann bleibt das gespeicherte Profil vollständig unverändert.
+    if (duration === null || packagePrice === null) {
+        alert(
+            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen ganzen Paketpreis ` +
+                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €) angeben.`
+        );
         return;
     }
 
-    state.profile.duration = duration;
-    state.profile.packagePrice = packagePrice;
+    // Texte werden getrimmt, leere Namen fallen auf die Standardwerte zurück.
+    state.profile = DrinkCalc.normalizeProfile({
+        name: document.getElementById('prof-name').value,
+        nickname: document.getElementById('prof-nickname').value,
+        duration,
+        packagePrice,
+    });
 
     saveState();
     updateUI();
@@ -67,6 +77,13 @@ async function loadCSVData() {
         const csvText = await response.text();
         drinksData = DrinkCalc.parseDrinksCsv(csvText);
     } catch (error) {
+        drinksData = [];
+        if (error.name === 'DrinksCsvError') {
+            // Die CSV wird als Ganzes verweigert; die Konsole nennt jede fehlerhafte Zeile.
+            console.error(error.message);
+            alert('Die Getränkeliste (data/getraenke.csv) ist fehlerhaft und wurde nicht geladen. Details stehen in der Konsole.');
+            return;
+        }
         console.error('Fehler beim Laden der CSV:', error);
         alert('Konnte Getränkedaten nicht laden. Bitte Live Server nutzen.');
     }
@@ -106,20 +123,9 @@ function loadState() {
         if (savedData) {
             const parsedData = JSON.parse(savedData);
 
-            state.profile = {
-                name: parsedData.profile?.name || 'Gast',
-                nickname: parsedData.profile?.nickname || CONFIG.DEFAULT_NICKNAME,
-                duration: Number(parsedData.profile?.duration) || 9,
-                packagePrice: Number(parsedData.profile?.packagePrice) || 240,
-            };
-
-            state.companions = Array.isArray(parsedData.companions) ? parsedData.companions : [];
-
-            state.archive = Array.isArray(parsedData.archive)
-                ? parsedData.archive.map((day, index) => normalizeDay(day, index + 1))
-                : [];
-
-            state.currentDay = normalizeDay(parsedData.currentDay, state.archive.length + 1);
+            // Beschädigte oder alte Daten bringt der Rechenkern in die aktuelle Form
+            // (Reisetage ganzzahlig ab 1, Mitreisende gültig, alte IDs migriert).
+            Object.assign(state, DrinkCalc.normalizeState(parsedData));
         } else {
             state.currentDay = createNewDay(1);
         }
@@ -148,7 +154,7 @@ function addDrink(drink) {
         id: String(drink.id || 'custom'),
         name: String(drink.name),
         category: String(drink.category || 'Sonstiges'),
-        price: Number(drink.price) || 0,
+        price: DrinkCalc.parseAmount(drink.price) ?? 0,
         isNonAlcoholic: drink.isNonAlcoholic === true,
         isAI: drink.isAI === true,
         isF: drink.isF === true,
@@ -669,16 +675,8 @@ function getSocialPayload() {
 // Verarbeitet einen gescannten String und speichert den Freund
 function processScannedCompanion(jsonString) {
     try {
-        const data = JSON.parse(jsonString);
-        if (Array.isArray(data) && data.length >= 4) {
-            const companion = {
-                nickname: String(data[0]),
-                limit: Number(data[1]),
-                spent: Number(data[2]),
-                extra: Number(data[3]),
-                lastUpdate: new Date().toISOString(),
-            };
-
+        const companion = DrinkCalc.parseCompanionPayload(jsonString);
+        if (companion) {
             // Vorhandenen Freund updaten oder neu hinzufügen
             const index = state.companions.findIndex((c) => c.nickname === companion.nickname);
             if (index >= 0) {
@@ -729,11 +727,8 @@ function renderSocialTable() {
     allUsers.sort((a, b) => b.spent - a.spent);
 
     allUsers.forEach((user) => {
-        const percentage = DrinkCalc.safeRatio(user.spent, user.limit) * 100;
-        let statusClass = 'text-primary';
-        if (percentage >= 100) statusClass = 'text-primary';
-        else if (percentage >= 75) statusClass = 'text-warning';
-        else statusClass = 'text-error';
+        const statusClass = STATUS_CLASS[DrinkCalc.progress(user.spent, user.limit).status];
+        const percent = DrinkCalc.ringProgress(user.spent, user.limit).percent;
 
         const tr = document.createElement('tr');
         if (user.isMe) tr.classList.add('is-me');
@@ -741,7 +736,7 @@ function renderSocialTable() {
         tr.innerHTML = `
             <td class="font-bold">${DrinkCalc.escapeHtml(user.nickname)}</td>
             <td class="text-right">${formatCurrency(user.spent)}</td>
-            <td class="text-right font-bold ${statusClass}">${Math.round(percentage)}%</td>
+            <td class="text-right font-bold ${statusClass}">${percent}%</td>
         `;
         tbody.appendChild(tr);
     });

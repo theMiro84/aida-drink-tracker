@@ -11,10 +11,43 @@
     const PACKAGE_TYPES = { ALL_INCLUSIVE: 'ai', FUN: 'fun' };
     const CSV_COLUMNS = ['ID', 'Name', 'Typ', 'Preis NEU', 'Alkoholfrei', 'AI', 'F'];
     const WARNING_THRESHOLD = 0.75;
+    // Obergrenzen: größere Werte gelten als Unsinn und werden abgelehnt. Reisetage
+    // und Paketpreis sind ganze Zahlen ab 1; nur Getränkepreise haben Cent.
+    const MAX_DURATION = 365;
+    const MAX_PACKAGE_PRICE = 100000;
+    const MAX_AMOUNT = 100000; // Getränkesummen (Bezahltes, Zuzahlung)
+    const MAX_RATIO = 1e9; // schützt Prozent- und Winkelwerte vor Überlauf
 
     function toAmount(value) {
         const number = Number(value);
         return Number.isFinite(number) ? number : 0;
+    }
+
+    // Getränkesumme aus fremder oder gespeicherter Quelle: eine Zahl von 0 bis MAX_AMOUNT oder
+    // Text in Dezimalschreibweise ("12.5", " 240 "). Negativ, Hex ("0x10"),
+    // Exponent ("1e3"), Komma und leerer Text ergeben null; Number() allein ließe
+    // sie durch. Cent-Beträge sind erlaubt (Getränkesummen), 0 ebenfalls.
+    function parseAmount(value) {
+        const amount =
+            typeof value === 'number' ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
+        // Überlange Ziffernfolgen ergeben Infinity und zählen nicht als Betrag.
+        return Number.isFinite(amount) && amount >= 0 && amount <= MAX_AMOUNT ? amount + 0 : null; // + 0 macht aus -0 eine 0
+    }
+
+    // Ganze Zahl von 1 bis max (Standard: höchster erlaubter Paketpreis); sonst null.
+    function parseWholeNumber(value, max = MAX_PACKAGE_PRICE) {
+        const amount = parseAmount(value);
+        return Number.isSafeInteger(amount) && amount >= 1 && amount <= max ? amount : null;
+    }
+
+    // Reisetage: ganze Zahl von 1 bis 365.
+    function parseDuration(value) {
+        return parseWholeNumber(value, MAX_DURATION);
+    }
+
+    // Paketpreis: ganze Euro von 1 bis 100.000.
+    function parsePackagePrice(value) {
+        return parseWholeNumber(value, MAX_PACKAGE_PRICE);
     }
 
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
@@ -23,10 +56,12 @@
     }
 
     // Division, die nie durch 0 teilt: ohne positiven Nenner ist das Ergebnis 0.
+    // Ein unsinnig großer Quotient (winziger Nenner) wird auf MAX_RATIO gedeckelt,
+    // damit er nie überläuft und eine Überschreitung eine Überschreitung bleibt.
     function safeRatio(part, whole) {
         const divisor = toAmount(whole);
         if (divisor <= 0) return 0;
-        return toAmount(part) / divisor;
+        return Math.min(Math.max(toAmount(part) / divisor, -MAX_RATIO), MAX_RATIO);
     }
 
     // Macht Text aus fremden Quellen (gescannte QR-Codes, importierte Daten) für
@@ -97,28 +132,21 @@
         };
     }
 
-    // Alte Einträge nutzten die CSV-Zeilennummer als ID (`csv-0` = erste Zeile).
-    // Die stabilen IDs wurden in genau dieser Reihenfolge vergeben.
-    function migrateDrinkId(id) {
-        const match = /^csv-(\d+)$/.exec(String(id));
-        if (!match) return String(id);
-        return `G${String(Number(match[1]) + 1).padStart(4, '0')}`;
-    }
-
     // Text aus gespeicherten oder importierten Daten: nur echte, nicht leere
     // Zeichenketten (IDs auch als Zahl) zählen, alles andere wird ersetzt.
+    // Alle Texte werden getrimmt.
     function textOr(value, fallback) {
-        return typeof value === 'string' && value !== '' ? value : fallback;
+        return typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback;
     }
 
     function normalizeDay(dayData, fallbackDayNumber = 1, packageType, now = new Date().toISOString()) {
         const source = dayData || {};
         const drinks = Array.isArray(source.drinks)
             ? source.drinks.filter(Boolean).map((drink) => ({
-                  id: migrateDrinkId(textOr(typeof drink.id === 'number' ? String(drink.id) : drink.id, 'unknown')),
+                  id: textOr(typeof drink.id === 'number' ? String(drink.id) : drink.id, 'unknown'),
                   name: textOr(drink.name, 'Unbekanntes Getränk'),
                   category: textOr(drink.category, 'Sonstiges'),
-                  price: toAmount(drink.price),
+                  price: parseAmount(drink.price) ?? 0,
                   isNonAlcoholic: drink.isNonAlcoholic === true,
                   isAI: drink.isAI === true,
                   isF: drink.isF === true,
@@ -189,31 +217,56 @@
 
     // Liest die Getränke-CSV (Semikolon-getrennt, optional mit BOM). Spalten
     // werden über den Kopf gefunden, nicht über ihre Position.
+    // Ein ungültiger Preis (leer, Text, negativ, über 100.000 €) verweigert die
+    // ganze CSV: Es wird ein Fehler `DrinksCsvError` geworfen, der alle
+    // fehlerhaften Zeilen mit echter Zeilennummer, ID, Name und Wert nennt.
     function parseDrinksCsv(csvText) {
-        const lines = String(csvText || '')
+        const entries = String(csvText || '')
             .replace(/^﻿/, '')
             .split(/\r?\n/)
-            .filter((line) => line.trim() !== '');
-        if (lines.length === 0) return [];
+            .map((line, index) => ({ line, number: index + 1 }))
+            .filter((entry) => entry.line.trim() !== '');
+        if (entries.length === 0) return [];
 
-        const header = lines[0].split(';').map((name) => name.trim());
+        const header = entries[0].line.split(';').map((name) => name.trim());
         const column = Object.fromEntries(CSV_COLUMNS.map((name) => [name, header.indexOf(name)]));
+        const problems = [];
+        if (column['Preis NEU'] < 0 && entries.length > 1) problems.push('Kopfzeile: Die Spalte "Preis NEU" fehlt.');
 
-        return lines.slice(1).map((line, index) => {
-            const cols = line.split(';');
+        const drinks = entries.slice(1).map((entry, index) => {
+            const cols = entry.line.split(';');
             const get = (name) => (column[name] >= 0 ? (cols[column[name]] || '').trim() : '');
-            const price = parseFloat(get('Preis NEU').replace(',', '.'));
-
-            return {
-                id: get('ID') || migrateDrinkId(`csv-${index}`),
+            const priceText = get('Preis NEU');
+            const price = parseAmount(priceText.replace(',', '.'));
+            const drink = {
+                id: get('ID') || `G${String(index + 1).padStart(4, '0')}`,
                 name: get('Name') || 'Unbekannt',
                 category: get('Typ') || 'Sonstiges',
-                price: Number.isFinite(price) ? price : 0,
+                price,
                 isNonAlcoholic: get('Alkoholfrei') === 'Ja',
                 isAI: get('AI') === 'Ja',
                 isF: get('F') === 'Ja',
             };
+
+            if (price === null && column['Preis NEU'] >= 0) {
+                const tooHigh = /^\d+([.,]\d+)?$/.test(priceText) && Number(priceText.replace(',', '.')) > MAX_AMOUNT;
+                const reason = tooHigh
+                    ? `liegt über dem Höchstpreis von ${MAX_AMOUNT.toLocaleString('de-DE')} €`
+                    : 'ist keine gültige Zahl von 0 bis ' + MAX_AMOUNT.toLocaleString('de-DE') + ' (Beispiel: 2,5)';
+                problems.push(`Zeile ${entry.number} (${drink.id}, "${drink.name}"): Preis "${priceText}" ${reason}.`);
+            }
+            return drink;
         });
+
+        if (problems.length > 0) {
+            const error = new Error(
+                `Getränke-CSV fehlerhaft und abgelehnt (${problems.length} Fehler). Bitte data/getraenke.csv korrigieren:\n- ${problems.join('\n- ')}`
+            );
+            error.name = 'DrinksCsvError';
+            error.problems = problems;
+            throw error;
+        }
+        return drinks;
     }
 
     // --- Datensicherung ---
@@ -228,17 +281,15 @@
         return typeof value === 'object' && value !== null && !Array.isArray(value);
     }
 
-    // Reisetage sind ganze Zahlen ab 1, der Paketpreis ist größer als 0;
-    // alles andere fällt auf den Standardwert zurück.
+    // Reisetage (1 bis 365) und Paketpreis (1 bis 100.000 €) sind ganze Zahlen;
+    // alles andere fällt auf den Standardwert zurück. Namen werden getrimmt.
     function normalizeProfile(profile, defaults = PROFILE_DEFAULTS) {
         const source = isPlainObject(profile) ? profile : {};
-        const duration = Number(source.duration);
-        const packagePrice = Number(source.packagePrice);
         return {
-            name: String(source.name || defaults.name),
-            nickname: String(source.nickname || defaults.nickname),
-            duration: Number.isInteger(duration) && duration >= 1 ? duration : defaults.duration,
-            packagePrice: Number.isFinite(packagePrice) && packagePrice > 0 ? packagePrice : defaults.packagePrice,
+            name: textOr(source.name, defaults.name),
+            nickname: textOr(source.nickname, defaults.nickname),
+            duration: parseDuration(source.duration) ?? defaults.duration,
+            packagePrice: parsePackagePrice(source.packagePrice) ?? defaults.packagePrice,
         };
     }
 
@@ -247,12 +298,36 @@
         return companions
             .filter((companion) => isPlainObject(companion) && String(companion.nickname ?? '').trim() !== '')
             .map((companion) => ({
-                nickname: String(companion.nickname),
-                limit: toAmount(companion.limit),
-                spent: toAmount(companion.spent),
-                extra: toAmount(companion.extra),
+                nickname: String(companion.nickname).trim(),
+                limit: parsePackagePrice(companion.limit) ?? 0,
+                spent: parseAmount(companion.spent) ?? 0,
+                extra: parseAmount(companion.extra) ?? 0,
                 lastUpdate: typeof companion.lastUpdate === 'string' ? companion.lastUpdate : now,
             }));
+    }
+
+    // Liest den Inhalt eines gescannten QR-Codes: [Spitzname, Limit, Paket-Gesamt,
+    // Zuzahlung]. Verlangt werden ein Name (getrimmt), das Limit als ganzer
+    // Paketpreis (parsePackagePrice) und die Getränkesummen laut parseAmount (auch
+    // als Text, z. B. "240"); alles andere ergibt null, damit keine Nicht-Zahlen
+    // in der Vergleichstabelle landen.
+    function parseCompanionPayload(text, now = new Date().toISOString()) {
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (error) {
+            return null;
+        }
+        if (!Array.isArray(data) || data.length < 4) return null;
+
+        const [nickname, limitValue, spentValue, extraValue] = data;
+        if (typeof nickname !== 'string' || nickname.trim() === '') return null;
+        const limit = parsePackagePrice(limitValue);
+        const spent = parseAmount(spentValue);
+        const extra = parseAmount(extraValue);
+        if (limit === null || spent === null || extra === null) return null;
+
+        return { nickname: nickname.trim(), limit, spent, extra, lastUpdate: now };
     }
 
     // Bringt einen kompletten Zustand (aus einer Sicherung) in die aktuelle Form.
@@ -335,8 +410,15 @@
         CSV_COLUMNS,
         BACKUP_FORMAT,
         BACKUP_VERSION,
+        parseAmount,
+        MAX_DURATION,
+        MAX_PACKAGE_PRICE,
+        parseWholeNumber,
+        parseDuration,
+        parsePackagePrice,
         normalizeProfile,
         normalizeState,
+        parseCompanionPayload,
         backupSummary,
         createBackup,
         backupFileName,
@@ -353,7 +435,6 @@
         ringProgress,
         goalTotal,
         isLastTravelDay,
-        migrateDrinkId,
         normalizeDay,
         aggregateStats,
         parseDrinksCsv,
