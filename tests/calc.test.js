@@ -327,3 +327,34 @@ test('QR-Daten eines Mitreisenden: Nicht-Zahlen, fehlende Felder und fremde Inha
     rejected.push('kein json', '', 'null', '["Anna",1e999,1,0]', undefined, null, 42);
     rejected.forEach((text) => assert.equal(calc.parseCompanionPayload(text), null, String(text)));
 });
+
+test('Ganze Zahlen ab 1 (Reisetage, Paketpreis): nur echte natürliche Zahlen, auch als Text', () => {
+    [[7, 7], ['7', 7], [' 240 ', 240], [9.0, 9], ['007', 7]].forEach(([input, expected]) => {
+        assert.equal(calc.parseWholeNumber(input), expected, String(input));
+    });
+    const invalid = [0, -3, 2.5, '2.5', '0', '-4', '', '  ', 'abc', '0x10', '1e3', '1,5', '9 Tage', null, undefined, true, [7], {}, NaN, Infinity, 1e300];
+    invalid.forEach((input) => assert.equal(calc.parseWholeNumber(input), null, String(input)));
+});
+
+test('Beträge aus fremden Quellen: Dezimalschreibweise, keine Hex- oder Exponentenschreibweise', () => {
+    [[12.5, 12.5], ['12.5', 12.5], [' 0 ', 0], ['240', 240], [0, 0]].forEach(([input, expected]) => {
+        assert.equal(calc.parseAmount(input), expected, String(input));
+    });
+    ['1'.padEnd(400, '0'), '-2', -2, -0.5, '-0.5', '+5', '0x10', '1e3', '1,5', '', ' ', 'abc', 'Infinity', '.5', '5.', null, undefined, true, [1], NaN, Infinity].forEach((input) => {
+        assert.equal(calc.parseAmount(input), null, String(input));
+    });
+});
+
+test('QR-Daten eines Mitreisenden: Spitzname wird getrimmt, Hex- und Exponentenschreibweise abgelehnt', () => {
+    assert.equal(calc.parseCompanionPayload('["  Anna  ",240,1,0]').nickname, 'Anna');
+    ['"0x10"', '"1e3"', '"1,5"'].forEach((value) => {
+        assert.equal(calc.parseCompanionPayload(`["Anna",${value},1,0]`), null, value);
+        assert.equal(calc.parseCompanionPayload(`["Anna",240,${value},0]`), null, value);
+    });
+    assert.equal(calc.parseCompanionPayload('["Anna","240","12.50"," 0 "]').spent, 12.5);
+    // Beträge sind nie negativ; 0 bleibt erlaubt (Limit 0, Reisebeginn).
+    ['["Anna",-5,1,0]', '["Anna",240,-1,0]', '["Anna",240,1,"-2"]'].forEach((text) => assert.equal(calc.parseCompanionPayload(text), null, text));
+    assert.deepEqual(calc.parseCompanionPayload('["Anna",0,0,0]').spent, 0);
+    // Überlange Ziffernfolgen wären als Zahl unendlich und gelten nicht als Betrag.
+    assert.equal(calc.parseCompanionPayload(JSON.stringify(['Anna', '1'.padEnd(400, '0'), 1, 0])), null);
+});

@@ -178,12 +178,24 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
     await page.click('#profile-open-btn');
     await page.waitForSelector('#view-profile:not(.hidden)');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', '']]) {
+    // Beide Felder öffnen auf dem Handy den Ziffernblock und erlauben nur ganze Zahlen ab 1.
+    for (const id of ['prof-duration', 'prof-price']) {
+        const attributes = await page.locator(`#${id}`).evaluate((input) => ({
+            type: input.type,
+            inputmode: input.getAttribute('inputmode'),
+            min: input.getAttribute('min'),
+            step: input.getAttribute('step'),
+        }));
+        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', step: '1' }, id);
+    }
+    assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
+
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3']]) {
         dialogs.length = 0;
         await page.fill('#prof-duration', duration);
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (mindestens 1) und einen Paketpreis über 0 € angeben.'], `${duration} Tage / ${price} €`);
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (mindestens 1) und einen ganzen Paketpreis ab 1 € angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');

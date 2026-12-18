@@ -110,7 +110,13 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
         [{ duration: 0, packagePrice: 0 }, 9, 240],
         [{ duration: -3, packagePrice: -1 }, 9, 240],
         [{ duration: 2.5, packagePrice: 'abc' }, 9, 240],
-        [{ duration: '7', packagePrice: '199.9' }, 7, 199.9],
+        [{ duration: '7', packagePrice: '199' }, 7, 199],
+        // Ältere Versionen erlaubten Cent-Beträge: auf ganze Euro gerundet statt verworfen.
+        [{ duration: 9, packagePrice: 199.9 }, 9, 200],
+        [{ duration: 9, packagePrice: '239.49' }, 9, 239],
+        [{ duration: '0x10', packagePrice: '0x10' }, 9, 240],
+        [{ duration: '1e1', packagePrice: '1e3' }, 9, 240],
+        [{ duration: 9, packagePrice: 0.4 }, 9, 240],
         [{}, 9, 240],
     ];
     profiles.forEach(([profile, duration, packagePrice]) => {
@@ -241,4 +247,20 @@ test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen lee
         assert.equal(state.currentDay.day, 1, String(stored));
         assert.equal(state.profile.duration, 9, String(stored));
     }
+});
+
+test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
+    const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
+    assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);
+});
+
+test('Gespeicherte und importierte Mitreisende: Beträge nur in Dezimalschreibweise ab 0, sonst 0', () => {
+    const companion = { nickname: 'Anna', limit: '-5', spent: '0x10', extra: '1e3' };
+    const state = calc.normalizeState({ companions: [companion, { nickname: 'Ben', limit: '240', spent: 12.5, extra: -0 }] }, undefined, NOW);
+    assert.deepEqual(state.companions.map(({ limit, spent, extra }) => [limit, spent, extra]), [
+        [0, 0, 0],
+        [240, 12.5, 0],
+    ]);
+    assert.ok(state.companions.every((entry) => !Object.is(entry.extra, -0)));
+    assert.equal(calc.parseAmount(-0) === 0 && !Object.is(calc.parseAmount(-0), -0), true);
 });

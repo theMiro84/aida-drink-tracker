@@ -31,12 +31,12 @@ function renderProfile() {
 function saveProfileData() {
     state.profile.name = document.getElementById('prof-name').value || 'Gast';
     state.profile.nickname = document.getElementById('prof-nickname').value || CONFIG.DEFAULT_NICKNAME;
-    const duration = Number(document.getElementById('prof-duration').value);
-    const packagePrice = Number(document.getElementById('prof-price').value);
+    const duration = DrinkCalc.parseWholeNumber(document.getElementById('prof-duration').value);
+    const packagePrice = DrinkCalc.parseWholeNumber(document.getElementById('prof-price').value);
 
-    // Ohne ganze Reisetage (mindestens einen) und einen positiven Paketpreis lässt sich kein Tagesziel berechnen.
-    if (!Number.isInteger(duration) || duration < 1 || !(packagePrice > 0)) {
-        alert('Bitte ganze Reisetage (mindestens 1) und einen Paketpreis über 0 € angeben.');
+    // Ohne ganze Reisetage und ganzen Paketpreis (je mindestens 1) lässt sich kein Tagesziel berechnen.
+    if (duration === null || packagePrice === null) {
+        alert('Bitte ganze Reisetage (mindestens 1) und einen ganzen Paketpreis ab 1 € angeben.');
         return;
     }
 

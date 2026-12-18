@@ -56,6 +56,7 @@ App (Vanilla JS, kein Build-Schritt):
     `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %),
     `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
+  - Zahlen: `parseAmount` (Dezimalschreibweise), `parseWholeNumber` (ganze Zahl ab 1)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
     eines Mitreisenden), `aggregateStats`
@@ -103,8 +104,9 @@ Tests und Werkzeuge:
   (Sondergetränke) zählen mit vollem Preis als Zuzahlung und nicht zum Paket.
 - Pakete: All Inclusive (CSV-Spalte `AI`) und Fun (Spalte `F`, alkoholfrei).
   Der Rechenkern kann beide; die Auswahl in der Oberfläche fehlt noch.
-- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Reisetage sind
-  ganze Zahlen ab 1, der Paketpreis ist größer als 0.
+- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Reisetage und
+  Paketpreis sind ganze Zahlen ab 1 (`DrinkCalc.parseWholeNumber`); Beträge aus
+  fremden Quellen liest `DrinkCalc.parseAmount` (keine Hex-/Exponentenschreibweise).
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.

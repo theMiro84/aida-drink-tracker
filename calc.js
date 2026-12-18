@@ -17,6 +17,23 @@
         return Number.isFinite(number) ? number : 0;
     }
 
+    // Betrag aus fremder oder gespeicherter Quelle: eine endliche Zahl ab 0 oder
+    // Text in Dezimalschreibweise ("12.5", " 240 "). Negativ, Hex ("0x10"),
+    // Exponent ("1e3"), Komma und leerer Text ergeben null; Number() allein ließe
+    // sie durch. Cent-Beträge sind erlaubt (Getränkesummen), 0 ebenfalls.
+    function parseAmount(value) {
+        const amount =
+            typeof value === 'number' ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
+        // Überlange Ziffernfolgen ergeben Infinity und zählen nicht als Betrag.
+        return Number.isFinite(amount) && amount >= 0 ? amount + 0 : null; // + 0 macht aus -0 eine 0
+    }
+
+    // Reisetage und Paketpreis sind ganze Zahlen ab 1; alles andere ergibt null.
+    function parseWholeNumber(value) {
+        const amount = parseAmount(value);
+        return Number.isSafeInteger(amount) && amount >= 1 ? amount : null;
+    }
+
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
     function roundMoney(value) {
         return Math.round((toAmount(value) + Number.EPSILON) * 100) / 100;
@@ -228,17 +245,18 @@
         return typeof value === 'object' && value !== null && !Array.isArray(value);
     }
 
-    // Reisetage sind ganze Zahlen ab 1, der Paketpreis ist größer als 0;
-    // alles andere fällt auf den Standardwert zurück.
+    // Reisetage und Paketpreis sind ganze Zahlen ab 1; alles andere fällt auf den
+    // Standardwert zurück. Ältere Versionen erlaubten Cent-Beträge beim Preis: Sie
+    // werden auf ganze Euro gerundet, statt den Preis zu verwerfen.
     function normalizeProfile(profile, defaults = PROFILE_DEFAULTS) {
         const source = isPlainObject(profile) ? profile : {};
-        const duration = Number(source.duration);
-        const packagePrice = Number(source.packagePrice);
+        const amount = parseAmount(source.packagePrice);
+        const roundedPrice = amount === null ? null : parseWholeNumber(Math.round(amount));
         return {
             name: String(source.name || defaults.name),
             nickname: String(source.nickname || defaults.nickname),
-            duration: Number.isInteger(duration) && duration >= 1 ? duration : defaults.duration,
-            packagePrice: Number.isFinite(packagePrice) && packagePrice > 0 ? packagePrice : defaults.packagePrice,
+            duration: parseWholeNumber(source.duration) ?? defaults.duration,
+            packagePrice: roundedPrice ?? defaults.packagePrice,
         };
     }
 
@@ -247,18 +265,18 @@
         return companions
             .filter((companion) => isPlainObject(companion) && String(companion.nickname ?? '').trim() !== '')
             .map((companion) => ({
-                nickname: String(companion.nickname),
-                limit: toAmount(companion.limit),
-                spent: toAmount(companion.spent),
-                extra: toAmount(companion.extra),
+                nickname: String(companion.nickname).trim(),
+                limit: parseAmount(companion.limit) ?? 0,
+                spent: parseAmount(companion.spent) ?? 0,
+                extra: parseAmount(companion.extra) ?? 0,
                 lastUpdate: typeof companion.lastUpdate === 'string' ? companion.lastUpdate : now,
             }));
     }
 
     // Liest den Inhalt eines gescannten QR-Codes: [Spitzname, Limit, Paket-Gesamt,
-    // Zuzahlung]. Verlangt werden ein Name und endliche Zahlen (auch als Text,
-    // z. B. "240"); alles andere ergibt null, damit keine Nicht-Zahlen (NaN) in
-    // der Vergleichstabelle landen. Limit 0 ist erlaubt, die Tabelle rechnet
+    // Zuzahlung]. Verlangt werden ein Name (getrimmt) und Beträge laut parseAmount
+    // (auch als Text, z. B. "240"); alles andere ergibt null, damit keine
+    // Nicht-Zahlen (NaN) in der Vergleichstabelle landen. Limit 0 ist erlaubt, die Tabelle rechnet
     // über safeRatio.
     function parseCompanionPayload(text, now = new Date().toISOString()) {
         let data;
@@ -271,14 +289,11 @@
 
         const [nickname, ...values] = data;
         if (typeof nickname !== 'string' || nickname.trim() === '') return null;
-        const amounts = values.slice(0, 3).map((value) => {
-            const isNumeric = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
-            return isNumeric ? Number(value) : NaN;
-        });
-        if (!amounts.every(Number.isFinite)) return null;
+        const amounts = values.slice(0, 3).map(parseAmount);
+        if (amounts.includes(null)) return null;
 
         const [limit, spent, extra] = amounts;
-        return { nickname, limit, spent, extra, lastUpdate: now };
+        return { nickname: nickname.trim(), limit, spent, extra, lastUpdate: now };
     }
 
     // Bringt einen kompletten Zustand (aus einer Sicherung) in die aktuelle Form.
@@ -361,6 +376,8 @@
         CSV_COLUMNS,
         BACKUP_FORMAT,
         BACKUP_VERSION,
+        parseAmount,
+        parseWholeNumber,
         normalizeProfile,
         normalizeState,
         parseCompanionPayload,
