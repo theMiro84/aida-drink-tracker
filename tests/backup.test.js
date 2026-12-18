@@ -252,6 +252,14 @@ test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen lee
     }
 });
 
+test('Tageszahlen: nur ganze Zahlen von 1 bis 366 bleiben, sonst gilt die Reihenfolge im Archiv', () => {
+    const days = [1.5, -3, 0, 367, 1e308, 'abc', null].map((day) => ({ day, drinks: [] }));
+    const state = calc.normalizeState({ archive: days, currentDay: { day: -3, drinks: [] } }, undefined, NOW);
+    assert.deepEqual(state.archive.map((day) => day.day), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(state.currentDay.day, 8);
+    assert.equal(calc.normalizeDay({ day: 366 }, 1, undefined, NOW).day, 366);
+});
+
 test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
     const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
     assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);
