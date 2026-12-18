@@ -118,6 +118,9 @@ Tests und Werkzeuge:
   Browser (`type=number` wäre je nach Browser und Systemsprache unsicher).
   Tausenderpunkte ("1.200", "1.234,50") werden abgelehnt, nicht geraten; die
   Fehlermeldung nennt das ("Komma für Cent, ohne Tausenderpunkt").
+- Tageszahlen sind ganze Zahlen von 1 bis 366 (365 Reisetage plus Abreisetag). `normalizeState`
+  nummeriert Archiv und aktuellen Tag fortlaufend ab 1; `goalTotal`, `isLastTravelDay` und
+  `startNewDay` verlassen sich darauf.
 - Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
 - `data/getraenke.csv` mit einem ungültigen Preis (leer, Text, negativ, über
   100.000 €) wird als Ganzes verweigert: `parseDrinksCsv` wirft `DrinksCsvError`,

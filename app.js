@@ -216,7 +216,10 @@ function startNewDay() {
     if (confirm(message)) {
         state.archive.push(JSON.parse(JSON.stringify(state.currentDay)));
 
-        state.currentDay = normalizeDay({ day: state.currentDay.day + 1, ...(departure ? { isDeparture: true } : {}) });
+        // Die Nummer des neuen Tages auch als Ersatzwert angeben: normalizeDay lässt nur 1 bis 366 gelten,
+        // ein Tag 367 würde sonst zu Tag 1.
+        const nextDay = state.currentDay.day + 1;
+        state.currentDay = normalizeDay({ day: nextDay, ...(departure ? { isDeparture: true } : {}) }, nextDay);
 
         saveState();
         updateUI();

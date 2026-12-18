@@ -466,6 +466,17 @@ test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte
     await brokenPage.context().close();
 });
 
+test('Tag abschließen: auch jenseits von Tag 366 zählt der nächste Tag weiter statt bei 1 zu beginnen', async () => {
+    const longPage = await openApp();
+    const day = await longPage.evaluate(() => {
+        state.currentDay = normalizeDay({ day: 366 });
+        startNewDay();
+        return state.currentDay.day;
+    });
+    assert.equal(day, 367);
+    await longPage.context().close();
+});
+
 test('Scanner-Fenster: Stopp-Button bleibt im Modal sichtbar, auch bei hohem Kamerabild', async () => {
     await page.evaluate(() => {
         switchScreen('history');
