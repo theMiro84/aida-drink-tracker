@@ -839,7 +839,15 @@ function startScanner() {
     html5QrCode
         .start(
             { facingMode: 'environment' },
-            { fps: 10, qrbox: { width: 250, height: 250 } },
+            {
+                fps: 10,
+                // Flaches 4:3-Bild statt Hochformat, damit der Stopp-Button im Modal sichtbar bleibt.
+                aspectRatio: 4 / 3,
+                qrbox: (width, height) => {
+                    const edge = Math.floor(Math.min(width, height) * 0.75);
+                    return { width: edge, height: edge };
+                },
+            },
             onScanSuccess,
             onScanFailure,
         )

@@ -405,6 +405,31 @@ test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {
     assert.ok(searchFirst);
 });
 
+test('Scanner-Fenster: Stopp-Button bleibt im Modal sichtbar, auch bei hohem Kamerabild', async () => {
+    await page.evaluate(() => {
+        switchScreen('history');
+        openSyncModal();
+        switchSyncTab('scan');
+        // Hohes Hochformat-Bild, wie es manche Handykameras liefern.
+        const tall = document.createElement('div');
+        tall.id = 'test-tall-video';
+        tall.style.height = '900px';
+        document.getElementById('qr-reader').appendChild(tall);
+    });
+    const box = await page.evaluate(() => {
+        const modal = document.querySelector('.modal-content').getBoundingClientRect();
+        const btn = document.getElementById('toggle-scan-btn').getBoundingClientRect();
+        return { modalBottom: modal.bottom, btnBottom: btn.bottom, btnTop: btn.top, viewport: window.innerHeight };
+    });
+    assert.ok(box.modalBottom <= box.viewport, 'Modal passt in den Bildschirm');
+    assert.ok(box.btnTop >= 0 && box.btnBottom <= box.modalBottom + 1, 'Button liegt im sichtbaren Teil des Modals');
+    await page.evaluate(() => {
+        document.getElementById('test-tall-video').remove();
+        closeSyncModal();
+        switchScreen('tag');
+    });
+});
+
 test('Ringe laufen über 100 % hinaus: ein Bogen mit absolutem Winkel und ungedeckelter Prozentwert', async () => {
     // Paket 20 €, 1 Tag: Tagesziel 20 €. Prüft den Betrag der Buchung gegen beide Ringe.
     const openRings = (price) =>
