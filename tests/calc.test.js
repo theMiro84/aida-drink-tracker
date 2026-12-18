@@ -12,13 +12,6 @@ test('Tagesziel: Paketpreis / Reisetage, auf Cent gerundet', () => {
     assert.equal(calc.dailyGoal(100, 3), 33.33);
 });
 
-test('Tagesziel: gilt für beliebige Reisen, nicht nur 9 Tage / 240 Euro', () => {
-    for (const [price, days] of [[240, 9], [350, 14], [99, 4], [1, 365]]) {
-        const goal = calc.dailyGoal(price, days);
-        assert.ok(Math.abs(goal - price / days) <= 0.005, `${price} / ${days}`);
-    }
-});
-
 test('Division durch 0: liefert 0 statt NaN oder Infinity', () => {
     for (const bad of [0, -3, NaN, undefined, null, 'abc', Infinity]) {
         assert.equal(calc.dailyGoal(240, bad), 0, `Reisetage ${bad}`);

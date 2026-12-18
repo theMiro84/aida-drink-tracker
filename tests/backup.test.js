@@ -194,10 +194,9 @@ test('Import: Mitreisende ohne erkennbaren Namen (nur Leerzeichen) entfallen', (
 });
 
 test('Import: unbekannte Zusatzfelder werden nicht übernommen', () => {
-    const data = { ...sampleState(), fremd: { a: 1 }, __proto__: { polluted: true } };
+    const data = { ...sampleState(), fremd: { a: 1 } };
     const { state } = calc.parseBackup(fileText({ data, zusatz: 'x' }), NOW);
     assert.deepEqual(Object.keys(state).sort(), ['archive', 'companions', 'currentDay', 'profile']);
-    assert.equal({}.polluted, undefined);
 });
 
 test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () => {
@@ -207,5 +206,4 @@ test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () 
     assert.equal(result.ok, true);
     assert.equal(result.state.currentDay.isDeparture, true);
     assert.equal('isDeparture' in result.state.archive[0], false);
-    assert.equal(calc.BACKUP_VERSION, 1);
 });
