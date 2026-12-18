@@ -34,9 +34,9 @@
         return Number.isFinite(amount) && amount >= 0 && amount <= MAX_AMOUNT ? amount + 0 : null; // + 0 macht aus -0 eine 0
     }
 
-    // Ganze Zahl von 1 bis max (Standard: höchster erlaubter Paketpreis); sonst null.
-    // Wird für die Reisetage genutzt.
-    function parseWholeNumber(value, max = MAX_PACKAGE_PRICE) {
+    // Ganze Zahl von 1 bis max (Standard: höchste erlaubte Reisedauer); sonst null.
+    // Der Paketpreis darf Cent haben und läuft über parsePackagePrice.
+    function parseWholeNumber(value, max = MAX_DURATION) {
         const amount = parseAmount(value);
         return Number.isSafeInteger(amount) && amount >= 1 && amount <= max ? amount : null;
     }
