@@ -199,3 +199,13 @@ test('Import: unbekannte Zusatzfelder werden nicht übernommen', () => {
     assert.deepEqual(Object.keys(state).sort(), ['archive', 'companions', 'currentDay', 'profile']);
     assert.equal({}.polluted, undefined);
 });
+
+test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () => {
+    const state = sampleState();
+    state.currentDay = { day: 3, isDeparture: true, date: '2027-01-14T08:00:00.000Z', drinks: [drink(2)], total: 2, totalExtra: 0 };
+    const result = calc.parseBackup(JSON.stringify(calc.createBackup(state, NOW)), NOW);
+    assert.equal(result.ok, true);
+    assert.equal(result.state.currentDay.isDeparture, true);
+    assert.equal('isDeparture' in result.state.archive[0], false);
+    assert.equal(calc.BACKUP_VERSION, 1);
+});

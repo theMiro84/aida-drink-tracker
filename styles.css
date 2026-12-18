@@ -620,6 +620,7 @@ main {
 
 .primary-btn {
     flex: 1;
+    min-width: 0;
     background: linear-gradient(to bottom, var(--primary-container), var(--primary));
     color: var(--on-primary);
     border: none;
@@ -636,6 +637,7 @@ main {
 
 .secondary-btn {
     flex: 1;
+    min-width: 0;
     background: none;
     color: var(--primary);
     border: 1.5px solid var(--primary-tint-25);
@@ -658,6 +660,7 @@ main {
     background-color: var(--primary-tint-06);
 }
 
+.primary-btn:disabled,
 .secondary-btn:disabled {
     opacity: 0.35;
     cursor: not-allowed;

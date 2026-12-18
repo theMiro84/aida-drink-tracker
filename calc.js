@@ -132,7 +132,19 @@
             drinks,
             total: sumIncluded(drinks, packageType),
             totalExtra: sumExtra(drinks, packageType),
+            ...(source.isDeparture === true ? { isDeparture: true } : {}),
         };
+    }
+
+    // Betrag, der am Tagesziel gemessen wird. Der Abreisetag wird mit Tag 1
+    // verrechnet (An- und Abreise sind zusammen ein voller Tag); sonst zählt
+    // nur der aktuelle Tag. Nur Paketgetränke (`total`), nie die Zuzahlung.
+    function goalTotal(archive, currentDay) {
+        const current = isPlainObject(currentDay) ? currentDay : {};
+        const own = toAmount(current.total);
+        if (current.isDeparture !== true) return own;
+        const first = (Array.isArray(archive) ? archive : []).find((day) => isPlainObject(day) && Number(day.day) === 1);
+        return roundMoney((first ? toAmount(first.total) : 0) + own);
     }
 
     // Summen über alle Reisetage. Gerechnet wird aus den Getränken, nicht aus
@@ -330,6 +342,7 @@
         sumExtra,
         progress,
         ringProgress,
+        goalTotal,
         migrateDrinkId,
         normalizeDay,
         aggregateStats,

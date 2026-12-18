@@ -162,6 +162,15 @@ function addDrink(drink) {
     updateUI();
 }
 
+// Betrag, der am Tagesziel gemessen wird (Abreisetag: mit Tag 1 verrechnet).
+function getGoalTotal() {
+    return DrinkCalc.goalTotal(state.archive, state.currentDay);
+}
+
+function isLastTravelDay() {
+    return !state.currentDay.isDeparture && state.currentDay.day === state.profile.duration;
+}
+
 function undoLastDrink() {
     if (state.currentDay.drinks.length > 0) {
         state.currentDay.drinks.pop();
@@ -175,7 +184,7 @@ function undoLastDrink() {
     }
 
     if (state.currentDay.drinks.length === 0 && state.archive.length > 0) {
-        if (confirm(`Möchtest du Tag ${state.currentDay.day - 1} wieder aus dem Archiv holen und bearbeiten?`)) {
+        if (confirm(`Möchtest du Tag ${state.archive[state.archive.length - 1].day} wieder aus dem Archiv holen und bearbeiten?`)) {
             const previousDay = state.archive.pop();
 
             state.currentDay = previousDay;
@@ -187,15 +196,20 @@ function undoLastDrink() {
 }
 
 function startNewDay() {
-    const message =
-        state.currentDay.drinks.length === 0
+    if (state.currentDay.isDeparture) return;
+    const departure = isLastTravelDay();
+    const message = departure
+        ? `Abreisetag starten?\nEr wird mit Tag 1 verrechnet, damit An- und Abreise zusammen einen vollen Tag ergeben.${
+              state.currentDay.drinks.length === 0 ? `\nTag ${state.currentDay.day} hat keine Einträge.` : ''
+          }`
+        : state.currentDay.drinks.length === 0
             ? `Tag ${state.currentDay.day} hat keine Einträge. Trotzdem abschließen und neuen Tag starten?`
             : `Möchtest du Tag ${state.currentDay.day} wirklich abschließen?\nEin neuer, leerer Tag wird gestartet.`;
 
     if (confirm(message)) {
         state.archive.push(JSON.parse(JSON.stringify(state.currentDay)));
 
-        state.currentDay = createNewDay(state.currentDay.day + 1);
+        state.currentDay = normalizeDay({ day: state.currentDay.day + 1, ...(departure ? { isDeparture: true } : {}) });
 
         saveState();
         updateUI();
@@ -541,7 +555,8 @@ function renderHistory() {
     } else if (currentHistoryFilter === 'alle') {
         const allDays = [...state.archive, state.currentDay].filter(Boolean);
         allDays.forEach((day) => {
-            day.drinks.forEach((d) => (d._dayLabel = `Tag ${day.day}`));
+            const label = day.isDeparture ? 'Abreisetag (verrechnet mit Tag 1)' : `Tag ${day.day}`;
+            day.drinks.forEach((d) => (d._dayLabel = label));
         });
         drinksToRender = allDays.flatMap((day) => day.drinks);
         groupingMode = 'day';
@@ -877,14 +892,14 @@ function onScanFailure() {
 }
 
 function renderDayRing(replay = false) {
-    const total = state.currentDay.total;
+    const total = getGoalTotal();
     const goal = getDailyGoal();
     const ring = document.getElementById('progress-ring');
     if (ring) setRingAngle(ring, DrinkCalc.progress(total, goal).status, DrinkCalc.ringProgress(total, goal).angle, replay);
 }
 
 function updateUI() {
-    if (elements.dayLabel) elements.dayLabel.textContent = `Tag ${state.currentDay.day}`;
+    if (elements.dayLabel) elements.dayLabel.textContent = state.currentDay.isDeparture ? 'Abreisetag' : `Tag ${state.currentDay.day}`;
     elements.totalAmount.textContent = formatCurrency(state.currentDay.total);
 
     const canUndoDrink = state.currentDay.drinks.length > 0;
@@ -900,11 +915,20 @@ function updateUI() {
 
     renderDayRing();
 
-    const today = DrinkCalc.progress(state.currentDay.total, getDailyGoal());
+    if (elements.nextDayBtn) {
+        const label = elements.nextDayBtn.firstChild;
+        if (label && label.nodeType === Node.TEXT_NODE) label.textContent = isLastTravelDay() ? 'Abreisetag starten\n' : 'Nächster Tag\n';
+        elements.nextDayBtn.disabled = state.currentDay.isDeparture === true;
+    }
+
+    const today = DrinkCalc.progress(getGoalTotal(), getDailyGoal());
     const remaining = today.remaining;
     const limitInfo = document.getElementById('limit-info');
     if (limitInfo) {
         limitInfo.textContent = `Limit verbleibend: ${formatCurrency(remaining)}`;
+        if (state.currentDay.isDeparture) {
+            limitInfo.innerHTML += `<span class="limit-extra">Mit Tag 1 verrechnet: ${formatCurrency(getGoalTotal())} von ${formatCurrency(getDailyGoal())}</span>`;
+        }
         if (state.currentDay.totalExtra > 0) {
             limitInfo.innerHTML += `<span class="limit-extra">Zuzahlung heute: ${formatCurrency(state.currentDay.totalExtra)}</span>`;
         }
