@@ -259,6 +259,9 @@ test('Neustart: Buchungen, Profil und Mitreisende bleiben gespeichert', async ()
     await page.waitForSelector('#category-list .drink-card', { state: 'attached' });
     await expectText('#day-label', 'Tag 2');
     await expectText('#limit-info', 'Limit verbleibend: 25,00 €');
+    // Favoriten werden nach dem Neustart aus den gespeicherten Buchungen aufgebaut.
+    await page.waitForSelector('.favorites-section:not(.hidden)');
+    assert.deepEqual((await page.locator('#fav-grid .fav-name').allTextContents()).map((name) => name.trim()).sort(), ['APPLE CRUMBLE', 'OUZO 12 4 cl']);
     await goTo('dashboard');
     await expectText('#grand-total-display', '5,50 €');
     await expectText('#stats-extra', '4,90 €');
@@ -705,6 +708,40 @@ test('Update: eine neue Version wird automatisch geladen und ersetzt die alte', 
     } finally {
         overrides.clear();
         await updatePage.context().close();
+    }
+});
+
+test('Fehlerhafte Getränke-CSV: wird verweigert, die Konsole nennt Zeile und Preis', async () => {
+    overrides.set(
+        '/data/getraenke.csv',
+        'ID;Name;Typ;Preis NEU;Alkoholfrei;AI;F\nG0001;COLA;Soft;2,5;;;\nG0002;JACHT;Luxus;100000,01;;;\nG0003;FANTA;Soft;-1;;;\n'
+    );
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+        const badPage = await context.newPage();
+        const consoleErrors = [];
+        const badErrors = [];
+        const badDialogs = [];
+        badPage.on('console', (message) => message.type() === 'error' && consoleErrors.push(message.text()));
+        badPage.on('pageerror', (error) => badErrors.push(String(error)));
+        badPage.on('dialog', (dialog) => {
+            badDialogs.push(dialog.message());
+            dialog.accept();
+        });
+        await badPage.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+        for (let i = 0; i < 50 && badDialogs.length === 0; i++) await badPage.waitForTimeout(100);
+
+        assert.equal(badDialogs.length, 1);
+        assert.match(badDialogs[0], /Getränkeliste.*getraenke\.csv.*fehlerhaft.*Konsole/s);
+        assert.equal(consoleErrors.length, 1);
+        assert.match(consoleErrors[0], /2 Fehler/);
+        assert.match(consoleErrors[0], /Zeile 3 \(G0002, "JACHT"\).*100000,01.*Höchstpreis.*100\.000/s);
+        assert.match(consoleErrors[0], /Zeile 4 \(G0003, "FANTA"\).*"-1"/s);
+        assert.equal(await badPage.locator('#category-list .drink-card').count(), 0, 'keine Getränke aus einer abgelehnten CSV');
+        assert.deepEqual(badErrors, []);
+    } finally {
+        overrides.delete('/data/getraenke.csv');
+        await context.close();
     }
 });
 

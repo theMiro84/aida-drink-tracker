@@ -111,6 +111,9 @@ Tests und Werkzeuge:
   Getränkepreise und -summen (`DrinkCalc.parseAmount`, 0 bis 100.000, keine
   Hex-/Exponentenschreibweise). Absurd große Zahlen werden abgelehnt.
 - Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
+- `data/getraenke.csv` mit einem ungültigen Preis (leer, Text, negativ, über
+  100.000 €) wird als Ganzes verweigert: `parseDrinksCsv` wirft `DrinksCsvError`,
+  die Konsole nennt jede fehlerhafte Zeile, die App zeigt keine Getränke.
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.

@@ -217,31 +217,56 @@
 
     // Liest die Getränke-CSV (Semikolon-getrennt, optional mit BOM). Spalten
     // werden über den Kopf gefunden, nicht über ihre Position.
+    // Ein ungültiger Preis (leer, Text, negativ, über 100.000 €) verweigert die
+    // ganze CSV: Es wird ein Fehler `DrinksCsvError` geworfen, der alle
+    // fehlerhaften Zeilen mit echter Zeilennummer, ID, Name und Wert nennt.
     function parseDrinksCsv(csvText) {
-        const lines = String(csvText || '')
+        const entries = String(csvText || '')
             .replace(/^﻿/, '')
             .split(/\r?\n/)
-            .filter((line) => line.trim() !== '');
-        if (lines.length === 0) return [];
+            .map((line, index) => ({ line, number: index + 1 }))
+            .filter((entry) => entry.line.trim() !== '');
+        if (entries.length === 0) return [];
 
-        const header = lines[0].split(';').map((name) => name.trim());
+        const header = entries[0].line.split(';').map((name) => name.trim());
         const column = Object.fromEntries(CSV_COLUMNS.map((name) => [name, header.indexOf(name)]));
+        const problems = [];
+        if (column['Preis NEU'] < 0 && entries.length > 1) problems.push('Kopfzeile: Die Spalte "Preis NEU" fehlt.');
 
-        return lines.slice(1).map((line, index) => {
-            const cols = line.split(';');
+        const drinks = entries.slice(1).map((entry, index) => {
+            const cols = entry.line.split(';');
             const get = (name) => (column[name] >= 0 ? (cols[column[name]] || '').trim() : '');
-            const price = parseFloat(get('Preis NEU').replace(',', '.'));
-
-            return {
+            const priceText = get('Preis NEU');
+            const price = parseAmount(priceText.replace(',', '.'));
+            const drink = {
                 id: get('ID') || `G${String(index + 1).padStart(4, '0')}`,
                 name: get('Name') || 'Unbekannt',
                 category: get('Typ') || 'Sonstiges',
-                price: Number.isFinite(price) ? price : 0,
+                price,
                 isNonAlcoholic: get('Alkoholfrei') === 'Ja',
                 isAI: get('AI') === 'Ja',
                 isF: get('F') === 'Ja',
             };
+
+            if (price === null && column['Preis NEU'] >= 0) {
+                const tooHigh = /^\d+([.,]\d+)?$/.test(priceText) && Number(priceText.replace(',', '.')) > MAX_AMOUNT;
+                const reason = tooHigh
+                    ? `liegt über dem Höchstpreis von ${MAX_AMOUNT.toLocaleString('de-DE')} €`
+                    : 'ist keine gültige Zahl von 0 bis ' + MAX_AMOUNT.toLocaleString('de-DE') + ' (Beispiel: 2,5)';
+                problems.push(`Zeile ${entry.number} (${drink.id}, "${drink.name}"): Preis "${priceText}" ${reason}.`);
+            }
+            return drink;
         });
+
+        if (problems.length > 0) {
+            const error = new Error(
+                `Getränke-CSV fehlerhaft und abgelehnt (${problems.length} Fehler). Bitte data/getraenke.csv korrigieren:\n- ${problems.join('\n- ')}`
+            );
+            error.name = 'DrinksCsvError';
+            error.problems = problems;
+            throw error;
+        }
+        return drinks;
     }
 
     // --- Datensicherung ---

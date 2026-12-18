@@ -210,13 +210,39 @@ test('CSV-Parser: liest Spalten über den Kopf, mit BOM, CRLF und Dezimalkomma',
 });
 
 test('CSV-Parser: Spaltenreihenfolge ist egal, fehlende ID fällt auf die Zeilennummer zurück', () => {
-    const csv = 'Preis NEU;Name;AI\n2;A;Ja\nxyz;B;\n';
+    const csv = 'Preis NEU;Name;AI\n2;A;Ja\n0;B;\n';
     const drinks = calc.parseDrinksCsv(csv);
     assert.deepEqual(drinks.map((d) => [d.id, d.name, d.price, d.isAI]), [
         ['G0001', 'A', 2, true],
         ['G0002', 'B', 0, false],
     ]);
     assert.deepEqual(calc.parseDrinksCsv(''), []);
+});
+
+test('CSV-Parser: Höchstpreis 100.000 € ist erlaubt', () => {
+    assert.equal(calc.parseDrinksCsv('Name;Preis NEU\nJacht;100000\nCola;2,50')[0].price, 100000);
+});
+
+test('CSV-Parser: ungültige Preise verweigern die ganze CSV mit Fehler, der Zeile und Wert nennt', () => {
+    const header = 'ID;Name;Typ;Preis NEU\n';
+    const reject = (rows, pattern) =>
+        assert.throws(() => calc.parseDrinksCsv(header + rows), (error) => {
+            assert.equal(error.name, 'DrinksCsvError');
+            assert.match(error.message, pattern);
+            return true;
+        });
+    // Teurer als 100.000 €: eigener Fehler mit dem Höchstpreis.
+    reject('G0001;Cola;Soft;2,5\nG0002;Jacht;Luxus;100000,01', /Zeile 3.*G0002.*Jacht.*100000,01.*100\.000/s);
+    reject('G0001;Cola;Soft;1e12', /Zeile 2.*1e12/s);
+    // Negativ, Text, Hex, Exponent, leer: ungültig, nie still 0.
+    ['-2', 'xyz', '0x10', '1e3', '', '2,5 €', '2,5,1', '.5'].forEach((price) => reject(`G0001;Cola;Soft;${price}`, /Zeile 2.*G0001.*Cola/s));
+    // Alle Fehler stehen in einer Meldung, mit echten Zeilennummern (leere Zeilen zählen mit).
+    reject('G0001;Cola;Soft;-1\n\nG0003;Fanta;Soft;2\nG0004;Sprite;Soft;abc', /2 Fehler/);
+    assert.throws(() => calc.parseDrinksCsv(header + 'G0001;Cola;Soft;-1\n\nG0003;Fanta;Soft;2\nG0004;Sprite;Soft;abc'), /Zeile 2.*Zeile 5/s);
+    // Ohne Preisspalte lässt sich keine Zeile prüfen.
+    assert.throws(() => calc.parseDrinksCsv('ID;Name\nG0001;Cola'), { name: 'DrinksCsvError', message: /Preis NEU/ });
+    // Nur eine Kopfzeile ist keine fehlerhafte CSV.
+    assert.deepEqual(calc.parseDrinksCsv(header), []);
 });
 
 test('Abreisetag: beginnt nur am letzten Reisetag (isLastTravelDay)', () => {

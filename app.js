@@ -77,6 +77,13 @@ async function loadCSVData() {
         const csvText = await response.text();
         drinksData = DrinkCalc.parseDrinksCsv(csvText);
     } catch (error) {
+        drinksData = [];
+        if (error.name === 'DrinksCsvError') {
+            // Die CSV wird als Ganzes verweigert; die Konsole nennt jede fehlerhafte Zeile.
+            console.error(error.message);
+            alert('Die Getränkeliste (data/getraenke.csv) ist fehlerhaft und wurde nicht geladen. Details stehen in der Konsole.');
+            return;
+        }
         console.error('Fehler beim Laden der CSV:', error);
         alert('Konnte Getränkedaten nicht laden. Bitte Live Server nutzen.');
     }
