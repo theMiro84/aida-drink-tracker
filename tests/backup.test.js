@@ -258,6 +258,11 @@ test('Tageszahlen: nur ganze Zahlen von 1 bis 366 bleiben, sonst gilt die Reihen
     assert.deepEqual(state.archive.map((day) => day.day), [1, 2, 3, 4, 5, 6, 7]);
     assert.equal(state.currentDay.day, 8);
     assert.equal(calc.normalizeDay({ day: 366 }, 1, undefined, NOW).day, 366);
+    // normalizeDay prüft den Bereich selbst (app.js ruft es auch einzeln auf): ungültig heißt Ersatzzahl.
+    [1.5, -3, 0, 367, 1e308, Infinity, NaN, 'abc', null, undefined, {}].forEach((value) => {
+        assert.equal(calc.normalizeDay({ day: value }, 4, undefined, NOW).day, 4, String(value));
+    });
+    assert.equal(calc.normalizeDay({ day: '2' }, 4, undefined, NOW).day, 2);
 });
 
 test('Tageszahlen: Archiv und aktueller Tag werden fortlaufend ab 1 nummeriert, auch bei falschen Zahlen', () => {
