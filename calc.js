@@ -178,7 +178,7 @@
             : [];
 
         return {
-            day: Number.isInteger(Number(source.day)) && Number(source.day) >= 1 && Number(source.day) <= MAX_DURATION + 1 ? Number(source.day) : fallbackDayNumber,
+            day: parseWholeNumber(source.day, MAX_DURATION + 1) ?? fallbackDayNumber,
             date: textOr(source.date, now),
             drinks,
             total: sumIncluded(drinks, packageType),
