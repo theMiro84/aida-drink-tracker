@@ -496,6 +496,84 @@ test('Ringe füllen sich animiert von 0; bei reduzierter Bewegung sofort', async
     await still.context().close();
 });
 
+test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async () => {
+    const trip = await openApp({
+        profile: { name: 'Reise', nickname: 'Reise', duration: 2, packagePrice: 20 },
+        archive: [],
+        currentDay: { day: 1, drinks: [] },
+        companions: [],
+    });
+    await trip.emulateMedia({ reducedMotion: 'reduce' });
+    const dialogLog = [];
+    trip.on('dialog', (dialog) => dialogLog.push(dialog.message()));
+    const angle = () => trip.locator('#progress-ring').getAttribute('data-angle');
+    const book = async (name) => {
+        await trip.fill('#drink-search', name);
+        await trip.locator('#category-list .drink-card:not(.hidden)', { hasText: name }).first().click();
+        await trip.click('#clear-search');
+    };
+
+    // Tag 1: APPLE CRUMBLE (5,50 €), Ziel 10 €.
+    await book('APPLE CRUMBLE');
+    await expectText('#total-amount', '5,50 €', trip);
+    await expectText('#next-day-btn', 'Nächster Tag\narrow_forward', trip);
+    await trip.click('#next-day-btn');
+    await expectText('#day-label', 'Tag 2', trip);
+
+    // Letzter Reisetag: der Button führt zum Abreisetag.
+    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await trip.click('#next-day-btn');
+    assert.match(dialogLog.at(-1), /Abreisetag starten\?\nEr wird mit Tag 1 verrechnet/);
+    await expectText('#day-label', 'Abreise', trip);
+    await expectText('#total-amount', '0,00 €', trip);
+    assert.equal(await angle(), String(198), 'Ring zeigt Tag 1 (5,50 von 10 = 55 %)');
+    await expectText('#limit-info', 'Limit verbleibend: 4,50 €Mit Tag 1 verrechnet: 5,50 € von 10,00 €', trip);
+    assert.equal(await trip.locator('#next-day-btn').isDisabled(), true);
+
+    // Eine Buchung am Abreisetag erhöht Ring und Verrechnung; der Betrag "heute" bleibt der echte.
+    await book('APPLE CRUMBLE');
+    await expectText('#total-amount', '5,50 €', trip);
+    assert.equal(await angle(), '396', '11 von 10 = 110 %');
+    await expectText('#limit-info', 'Limit verbleibend: 0,00 €Mit Tag 1 verrechnet: 11,00 € von 10,00 €', trip);
+
+    // Die Gesamtbilanz rechnet weiter mit dem Paketpreis und zählt jede Buchung einmal.
+    await trip.click('.nav-item[data-screen="dashboard"]');
+    await trip.waitForSelector('#view-dashboard:not(.hidden)');
+    await expectText('#grand-total-display', '11,00 €', trip);
+    await expectText('#stats-remaining', '9,00 €', trip);
+
+    // Historie: eigener Eintrag mit Hinweis.
+    await trip.click('.nav-item[data-screen="history"]');
+    await trip.waitForSelector('#view-history:not(.hidden)');
+    await trip.click('#view-history .tab-item:has-text("Alle")');
+    const groups = await trip.locator('#history-groups-container .history-group-label').allTextContents();
+    assert.ok(groups.includes('Abreisetag (verrechnet mit Tag 1)'), groups.join('|'));
+    assert.ok(groups.includes('Tag 1'), groups.join('|'));
+    // Das Budget in der Tageszusammenfassung rechnet wie der Ring mit Tag 1 (5,50 + 5,50), die Anzahl nur heute.
+    await expectText('#summary-budget-total', '11,00 €', trip);
+    await expectText('#summary-count', '1', trip);
+
+    // Neu laden: Abreisetag und Verrechnung bleiben erhalten.
+    await trip.reload({ waitUntil: 'domcontentloaded' });
+    await trip.waitForSelector('#category-list .drink-card', { state: 'attached' });
+    await trip.click('.nav-item[data-screen="tag"]');
+    await expectText('#day-label', 'Abreise', trip);
+    await expectText('#limit-info', 'Limit verbleibend: 0,00 €Mit Tag 1 verrechnet: 11,00 € von 10,00 €', trip);
+    assert.equal(await angle(), '396');
+    assert.equal(await trip.locator('#next-day-btn').isDisabled(), true);
+    const saved = await trip.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORAGE_KEY);
+    assert.equal(saved.currentDay.isDeparture, true);
+
+    // Rückgängig: erst die Buchung, dann der Abreisetag zurück zu Tag 2 (ohne Feld).
+    await trip.click('#undo-btn');
+    await expectText('#total-amount', '0,00 €', trip);
+    await trip.click('#undo-btn');
+    assert.match(dialogLog.at(-1), /Tag 2 wieder aus dem Archiv/);
+    await expectText('#day-label', 'Tag 2', trip);
+    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await trip.context().close();
+});
+
 // Wartet, bis der Service Worker die Seite übernommen hat.
 const waitForServiceWorker = (target) => target.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 15000 });
 

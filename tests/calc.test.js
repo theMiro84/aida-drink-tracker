@@ -220,3 +220,64 @@ test('CSV-Parser: Spaltenreihenfolge ist egal, fehlende ID fällt auf die Zeilen
     ]);
     assert.deepEqual(calc.parseDrinksCsv(''), []);
 });
+
+test('Abreisetag: beginnt nur am letzten Reisetag (isLastTravelDay)', () => {
+    const day = (n, extra = {}) => calc.normalizeDay({ day: n, ...extra });
+    assert.equal(calc.isLastTravelDay(day(14), 14), true);
+    assert.equal(calc.isLastTravelDay(day(13), 14), false);
+    assert.equal(calc.isLastTravelDay(day(1), 1), true, 'eintägige Reise');
+    assert.equal(calc.isLastTravelDay(day(15, { isDeparture: true }), 14), false, 'Abreisetag selbst nicht');
+    assert.equal(calc.isLastTravelDay(day(15), 14), false, 'alte Daten mit day > duration bleiben unverändert');
+    assert.equal(calc.isLastTravelDay(day(9), '9'), true, 'duration als Zahl in Text');
+    for (const bad of [null, undefined, 0, -1, 1.5, NaN, 'x']) {
+        assert.equal(calc.isLastTravelDay(day(1), bad), false, `duration ${bad}`);
+    }
+    for (const bad of [null, undefined, 'x', 5]) {
+        assert.equal(calc.isLastTravelDay(bad, 14), false, `currentDay ${bad}`);
+    }
+});
+
+test('Abreisetag: wird mit Tag 1 verrechnet (goalTotal)', () => {
+    const archive = [calc.normalizeDay({ day: 1, drinks: [drink(10)] }), calc.normalizeDay({ day: 2, drinks: [drink(7)] })];
+    const normal = calc.normalizeDay({ day: 3, drinks: [drink(5)] });
+    const departure = calc.normalizeDay({ day: 3, isDeparture: true, drinks: [drink(5)] });
+
+    assert.equal(calc.goalTotal(archive, normal), 5);
+    assert.equal(calc.goalTotal(archive, departure), 15);
+    // Zuzahlung zählt nie mit
+    const withExtra = calc.normalizeDay({ day: 3, isDeparture: true, drinks: [drink(5), special(4.9)] });
+    assert.equal(calc.goalTotal([calc.normalizeDay({ day: 1, drinks: [drink(10), special(3)] })], withExtra), 15);
+    // Ring: 10 € Tag 1 bei 26,67 € Ziel = 37 %
+    const onlyDay1 = calc.normalizeDay({ day: 3, isDeparture: true });
+    assert.equal(calc.ringProgress(calc.goalTotal(archive, onlyDay1), 26.67).percent, 37);
+});
+
+test('Abreisetag: Tag 1 über 100 %, Tag 1 fehlt, Tag 1 wird über die Nummer gefunden', () => {
+    const departure = calc.normalizeDay({ day: 15, isDeparture: true, drinks: [drink(5)] });
+    assert.equal(calc.ringProgress(calc.goalTotal([calc.normalizeDay({ day: 1, drinks: [drink(40)] })], departure), 20).percent, 225);
+    assert.equal(calc.goalTotal([], departure), 5);
+    assert.equal(calc.goalTotal([calc.normalizeDay({ day: 2, drinks: [drink(9)] })], departure), 5);
+    // Tag 1 ist nicht zwingend das erste Archiv-Element
+    const shuffled = [calc.normalizeDay({ day: 2, drinks: [drink(9)] }), calc.normalizeDay({ day: 1, drinks: [drink(0.1)] })];
+    assert.equal(calc.goalTotal(shuffled, calc.normalizeDay({ day: 3, isDeparture: true, drinks: [drink(0.2)] })), 0.3);
+});
+
+test('Abreisetag: alte Daten ohne Feld und ungültige Eingaben', () => {
+    const archive = [calc.normalizeDay({ day: 1, drinks: [drink(10)] })];
+    // Tag über der Reisedauer ohne Feld bleibt ein normaler Tag
+    assert.equal(calc.goalTotal(archive, calc.normalizeDay({ day: 20, drinks: [drink(5)] })), 5);
+    assert.equal(calc.goalTotal(archive, { day: 20, total: 5, isDeparture: 'true' }), 5);
+    for (const bad of [null, undefined, 'abc', 42]) {
+        assert.equal(calc.goalTotal(bad, { day: 3, total: 5, isDeparture: true }), 5, `archive ${bad}`);
+        assert.equal(calc.goalTotal(archive, bad), 0, `currentDay ${bad}`);
+    }
+    assert.equal(calc.goalTotal(archive, { isDeparture: true, total: 'x' }), 10);
+});
+
+test('Tag normalisieren: isDeparture bleibt nur bei true erhalten', () => {
+    assert.equal(calc.normalizeDay({ day: 15, isDeparture: true }).isDeparture, true);
+    for (const value of [false, 'true', 1, null, undefined]) {
+        assert.equal('isDeparture' in calc.normalizeDay({ day: 2, isDeparture: value }), false, String(value));
+    }
+    assert.equal('isDeparture' in calc.normalizeDay({ day: 2 }), false);
+});

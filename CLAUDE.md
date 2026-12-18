@@ -53,7 +53,9 @@ App (Vanilla JS, kein Build-Schritt):
   und in Node. Hier liegt jede Formel:
   - Geld und Text: `roundMoney`, `safeRatio`, `formatMoney`, `escapeHtml`
   - Paket: `dailyGoal`, `isIncluded`, `sumIncluded`, `sumExtra`, `progress`,
-    `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %)
+    `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %),
+    `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
+    `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
     `normalizeState`, `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
@@ -81,8 +83,8 @@ Tests und Werkzeuge:
 - `.github/`: GitHub Action `Tests`.
 - `.claude/`: Modelle (`settings.json`) und Subagenten (`agents/`).
 - `CLAUDE.md` (diese Datei), `README.md`, `LICENSE` (MIT), `.gitignore`, `.gitattributes`.
-- `BACKLOG.md`: vorgemerkte Änderungen aus dem Reise-Feedback (Rückmeldung beim
-  Buchen, Abreisetag, Auswertungen, Gamification) und Liste des Erledigten.
+- `BACKLOG.md`: vorgemerkte Änderungen aus dem Reise-Feedback (Auswertungen,
+  Gamification) und Liste des Erledigten.
 
 ## Befehle
 
@@ -94,6 +96,7 @@ Tests und Werkzeuge:
 ## Fachregeln
 
 - Tagesziel = Paketpreis / Reisetage, auf Cent gerundet (240 € / 9 Tage = 26,67 €).
+- Abreisetag: Reisetage laut Paket (AIDA zählt Nächte). Der Abreisetag ist ein eigener Tag (`isDeparture`), der mit Tag 1 gegen ein Tagesziel verrechnet wird; die Gesamtbilanz nutzt weiter den Paketpreis.
 - Für die Gesamtbilanz zählt der Paketpreis, nicht die Summe der Tagesziele.
 - Ein Getränk ist im Paket enthalten oder nicht. Getränke außerhalb des Pakets
   (Sondergetränke) zählen mit vollem Preis als Zuzahlung und nicht zum Paket.

@@ -196,6 +196,7 @@ Die konkrete Struktur kann sich im Refactoring noch verändern. Der aktuelle ode
 Abgesichert sind:
 - Tagesziel = Paketpreis / Reisetage, auf Cent gerundet (240 € / 9 Tage = 26,67 €)
 - Tagessummen und Gesamtbeträge sowie die Checks dagegen (Fortschritt, Restbetrag, Ampel)
+- Abreisetag: Reisetage laut Paket (AIDA zählt Nächte); der Abreisetag ist ein eigener Tag, der mit Tag 1 gegen ein Tagesziel verrechnet wird, die Gesamtbilanz nutzt weiter den Paketpreis
 - Gesamtbilanz gegen den Paketpreis, nicht gegen die Summe der Tagesziele
 - Sondergetränke außerhalb des Pakets: voller Preis als Zuzahlung, kein Beitrag zum Paket
 - keine Division durch 0
