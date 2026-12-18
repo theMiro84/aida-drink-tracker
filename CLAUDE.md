@@ -42,7 +42,7 @@ App (Vanilla JS, kein Build-Schritt):
   - Aktionen: `addDrink`, `undoLastDrink`, `startNewDay`, `resetApp`
   - Anzeige: `switchScreen`, `updateUI`, `initSearch`, `renderDrinkList`,
     `renderFavorites`, `renderOverview`, `renderHistory` (Filter:
-    `initHistoryFilters`)
+    `initHistoryFilters`), Fortschrittsring (`setRingAngle`, Tween auf `--a`)
   - Mitreisende per QR: `getSocialPayload`, `processScannedCompanion`,
     `renderSocialTable`, Modal und Scanner (`openSyncModal`, `renderMyQRCode`,
     `startScanner`, `onScanSuccess`)
@@ -52,7 +52,8 @@ App (Vanilla JS, kein Build-Schritt):
 - `calc.js`: Rechenkern als reine Funktionen (`DrinkCalc`), läuft im Browser
   und in Node. Hier liegt jede Formel:
   - Geld und Text: `roundMoney`, `safeRatio`, `formatMoney`, `escapeHtml`
-  - Paket: `dailyGoal`, `isIncluded`, `sumIncluded`, `sumExtra`, `progress`
+  - Paket: `dailyGoal`, `isIncluded`, `sumIncluded`, `sumExtra`, `progress`,
+    `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
     `normalizeState`, `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
@@ -80,6 +81,8 @@ Tests und Werkzeuge:
 - `.github/`: GitHub Action `Tests`.
 - `.claude/`: Modelle (`settings.json`) und Subagenten (`agents/`).
 - `CLAUDE.md` (diese Datei), `README.md`, `LICENSE` (MIT), `.gitignore`, `.gitattributes`.
+- `BACKLOG.md`: vorgemerkte Änderungen aus dem Reise-Feedback (Rückmeldung beim
+  Buchen, Abreisetag, Auswertungen, Gamification) und Liste des Erledigten.
 
 ## Befehle
 
