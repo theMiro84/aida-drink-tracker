@@ -291,8 +291,8 @@ test('QR-Daten eines Mitreisenden: gültiger Inhalt ergibt einen Eintrag', () =>
         extra: 10,
         lastUpdate: now,
     });
-    // Limit 0 ist erlaubt (ergibt 0 %, keine Division durch 0); weitere Felder werden ignoriert.
-    assert.equal(calc.parseCompanionPayload('["Ben",0,50,0,"mehr"]', now).limit, 0);
+    // Weitere Felder werden ignoriert; das Limit ist der ganze Paketpreis (1 bis 100.000).
+    assert.equal(calc.parseCompanionPayload('["Ben",100000,50,0,"mehr"]', now).limit, 100000);
     assert.equal(typeof calc.parseCompanionPayload('["Cleo",1,2,3]').lastUpdate, 'string');
     // Zahlen als Text (wie bisher mit Number()) werden als Zahl übernommen.
     assert.deepEqual(calc.parseCompanionPayload('["Dora","240"," 12.5 ","0"]', now), {
@@ -352,27 +352,46 @@ test('QR-Daten eines Mitreisenden: Spitzname wird getrimmt, Hex- und Exponentens
         assert.equal(calc.parseCompanionPayload(`["Anna",240,${value},0]`), null, value);
     });
     assert.equal(calc.parseCompanionPayload('["Anna","240","12.50"," 0 "]').spent, 12.5);
-    // Beträge sind nie negativ; 0 bleibt erlaubt (Limit 0, Reisebeginn).
+    // Beträge sind nie negativ; 0 bleibt als Getränkesumme erlaubt (Reisebeginn).
     ['["Anna",-5,1,0]', '["Anna",240,-1,0]', '["Anna",240,1,"-2"]'].forEach((text) => assert.equal(calc.parseCompanionPayload(text), null, text));
-    assert.deepEqual(calc.parseCompanionPayload('["Anna",0,0,0]').spent, 0);
+    assert.deepEqual(calc.parseCompanionPayload('["Anna",1,0,0]').spent, 0);
     // Überlange Ziffernfolgen wären als Zahl unendlich und gelten nicht als Betrag.
     assert.equal(calc.parseCompanionPayload(JSON.stringify(['Anna', '1'.padEnd(400, '0'), 1, 0])), null);
 });
 
-test('Riesige Beträge aus QR-Codes führen nie zu Infinity in Prozent- oder Ringwerten', () => {
-    // Obergrenze für Beträge: eine Milliarde.
-    assert.equal(calc.parseAmount(1e9), 1e9);
-    [1e9 + 1, 1e307, '1'.repeat(308), `1${'0'.repeat(20)}`].forEach((value) => assert.equal(calc.parseAmount(value), null, String(value)));
-    assert.equal(calc.parseWholeNumber(1e9 + 1), null);
-    assert.equal(calc.parseCompanionPayload(JSON.stringify(['Big', 1, '1'.repeat(308), 0])), null);
+test('Obergrenzen: Reisetage bis 365, Paketpreis bis 100.000 €, Getränkesummen bis 100.000 €', () => {
+    assert.equal(calc.MAX_DURATION, 365);
+    assert.equal(calc.MAX_PACKAGE_PRICE, 100000);
+    assert.equal(calc.parseDuration(365), 365);
+    assert.equal(calc.parseDuration('365'), 365);
+    [366, '366', 1e9, 0, 2.5].forEach((value) => assert.equal(calc.parseDuration(value), null, String(value)));
+    assert.equal(calc.parsePackagePrice(100000), 100000);
+    assert.equal(calc.parsePackagePrice('1'), 1);
+    [100001, '100001', 1e307, 0, 199.9, '240.5'].forEach((value) => assert.equal(calc.parsePackagePrice(value), null, String(value)));
 
-    // Winzige Limits dürfen den Quotienten nicht überlaufen lassen.
+    assert.equal(calc.parseAmount(100000), 100000);
+    [100000.01, 1e9, 1e307, '1'.repeat(308), `1${'0'.repeat(20)}`].forEach((value) => assert.equal(calc.parseAmount(value), null, String(value)));
+    assert.equal(calc.parseCompanionPayload(JSON.stringify(['Big', 240, '1'.repeat(308), 0])), null);
+});
+
+test('QR-Daten eines Mitreisenden: das Limit ist ein ganzer Paketpreis von 1 bis 100.000', () => {
+    ['0', '-5', '240.5', '"240.5"', '100001', '"1e3"', '"0x10"', 'null', '""'].forEach((limit) => {
+        assert.equal(calc.parseCompanionPayload(`["Anna",${limit},1,0]`), null, limit);
+    });
+    assert.equal(calc.parseCompanionPayload('["Anna",1,1,0]').limit, 1);
+    // Getränkesummen dürfen Cent haben, ab 0 bis 100.000.
+    assert.deepEqual(calc.parseCompanionPayload('["Anna",240,0,12.5]'), { ...calc.parseCompanionPayload('["Anna",240,0,12.5]'), spent: 0, extra: 12.5 });
+    assert.equal(calc.parseCompanionPayload('["Anna",240,100001,0]'), null);
+});
+
+test('Quotienten laufen nie über: winzige Nenner werden gedeckelt, nicht auf 0 gesetzt', () => {
+    // Eine Überschreitung bleibt eine Überschreitung (100 %, nicht 0 %).
     const tiny = `0.${'0'.repeat(300)}1`;
     assert.equal(calc.parseAmount(tiny), 1e-301);
-    assert.equal(calc.safeRatio(1e9, 1e-301), 0);
-    assert.equal(calc.safeRatio(1e9, 1e-299), 0);
+    assert.equal(calc.safeRatio(1e5, 1e-301), 1e9);
+    assert.equal(calc.safeRatio(1e5, 1e-299), 1e9);
     assert.equal(calc.safeRatio(50, 100), 0.5);
-    const ring = calc.ringProgress(1e9, 1e-299);
+    assert.deepEqual(calc.progress(250, 1e-9), { ratio: 1, percent: 100, remaining: 0, status: 'safe' });
+    const ring = calc.ringProgress(1e5, 1e-299);
     assert.ok(Number.isFinite(ring.percent) && Number.isFinite(ring.angle));
-    assert.ok(Number.isFinite(calc.progress(1e9, 1e-301).percent));
 });

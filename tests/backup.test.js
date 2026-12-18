@@ -111,12 +111,14 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
         [{ duration: -3, packagePrice: -1 }, 9, 240],
         [{ duration: 2.5, packagePrice: 'abc' }, 9, 240],
         [{ duration: '7', packagePrice: '199' }, 7, 199],
-        // Ältere Versionen erlaubten Cent-Beträge: auf ganze Euro gerundet statt verworfen.
-        [{ duration: 9, packagePrice: 199.9 }, 9, 200],
-        [{ duration: 9, packagePrice: '239.49' }, 9, 239],
+        // Nur ganze Zahlen: Cent-Preise und Werte über den Obergrenzen (365 Tage, 100.000 €) gelten als ungültig.
+        [{ duration: 9, packagePrice: 199.9 }, 9, 240],
+        [{ duration: 9, packagePrice: '239.49' }, 9, 240],
+        [{ duration: 365, packagePrice: 100000 }, 365, 100000],
+        [{ duration: 366, packagePrice: 100001 }, 9, 240],
+        [{ duration: 1e9, packagePrice: 1e300 }, 9, 240],
         [{ duration: '0x10', packagePrice: '0x10' }, 9, 240],
         [{ duration: '1e1', packagePrice: '1e3' }, 9, 240],
-        [{ duration: 9, packagePrice: 0.4 }, 9, 240],
         [{}, 9, 240],
     ];
     profiles.forEach(([profile, duration, packagePrice]) => {
@@ -256,11 +258,27 @@ test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans dense
 
 test('Gespeicherte und importierte Mitreisende: Beträge nur in Dezimalschreibweise ab 0, sonst 0', () => {
     const companion = { nickname: 'Anna', limit: '-5', spent: '0x10', extra: '1e3' };
-    const state = calc.normalizeState({ companions: [companion, { nickname: 'Ben', limit: '240', spent: 12.5, extra: -0 }] }, undefined, NOW);
+    const state = calc.normalizeState({ companions: [companion, { nickname: 'Ben', limit: '240', spent: 12.5, extra: -0 }, { nickname: 'Cleo', limit: 99.5, spent: 200000, extra: 1 }] }, undefined, NOW);
     assert.deepEqual(state.companions.map(({ limit, spent, extra }) => [limit, spent, extra]), [
         [0, 0, 0],
         [240, 12.5, 0],
+        [0, 0, 1],
     ]);
     assert.ok(state.companions.every((entry) => !Object.is(entry.extra, -0)));
     assert.equal(calc.parseAmount(-0) === 0 && !Object.is(calc.parseAmount(-0), -0), true);
+});
+
+test('Alle Texte werden getrimmt: Profil, Mitreisende und Getränkefelder', () => {
+    const state = calc.normalizeState(
+        {
+            profile: { name: '  Mirco ', nickname: '  Miro  ', duration: 9, packagePrice: 240 },
+            currentDay: { drinks: [{ id: ' G0001 ', name: '  Cola  ', category: ' Soft ', price: 2 }] },
+        },
+        undefined,
+        NOW
+    );
+    assert.deepEqual([state.profile.name, state.profile.nickname], ['Mirco', 'Miro']);
+    assert.deepEqual([state.currentDay.drinks[0].id, state.currentDay.drinks[0].name, state.currentDay.drinks[0].category], ['G0001', 'Cola', 'Soft']);
+    // Nur Leerzeichen zählt als leer und fällt auf den Standard zurück.
+    assert.deepEqual(calc.normalizeProfile({ name: '   ', nickname: '\t', duration: 9, packagePrice: 240 }), { name: 'Gast', nickname: 'Gaston', duration: 9, packagePrice: 240 });
 });

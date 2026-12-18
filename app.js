@@ -29,19 +29,26 @@ function renderProfile() {
 }
 
 function saveProfileData() {
-    state.profile.name = document.getElementById('prof-name').value || 'Gast';
-    state.profile.nickname = document.getElementById('prof-nickname').value || CONFIG.DEFAULT_NICKNAME;
-    const duration = DrinkCalc.parseWholeNumber(document.getElementById('prof-duration').value);
-    const packagePrice = DrinkCalc.parseWholeNumber(document.getElementById('prof-price').value);
+    const duration = DrinkCalc.parseDuration(document.getElementById('prof-duration').value);
+    const packagePrice = DrinkCalc.parsePackagePrice(document.getElementById('prof-price').value);
 
-    // Ohne ganze Reisetage und ganzen Paketpreis (je mindestens 1) lässt sich kein Tagesziel berechnen.
+    // Ohne gültige Reisetage und gültigen Paketpreis lässt sich kein Tagesziel berechnen;
+    // dann bleibt das gespeicherte Profil vollständig unverändert.
     if (duration === null || packagePrice === null) {
-        alert('Bitte ganze Reisetage (mindestens 1) und einen ganzen Paketpreis ab 1 € angeben.');
+        alert(
+            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen ganzen Paketpreis ` +
+                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €) angeben.`
+        );
         return;
     }
 
-    state.profile.duration = duration;
-    state.profile.packagePrice = packagePrice;
+    // Texte werden getrimmt, leere Namen fallen auf die Standardwerte zurück.
+    state.profile = DrinkCalc.normalizeProfile({
+        name: document.getElementById('prof-name').value,
+        nickname: document.getElementById('prof-nickname').value,
+        duration,
+        packagePrice,
+    });
 
     saveState();
     updateUI();

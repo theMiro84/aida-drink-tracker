@@ -56,7 +56,8 @@ App (Vanilla JS, kein Build-Schritt):
     `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %),
     `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
-  - Zahlen: `parseAmount` (Dezimalschreibweise), `parseWholeNumber` (ganze Zahl ab 1)
+  - Zahlen: `parseAmount` (Getränkesummen), `parseWholeNumber`, `parseDuration`,
+    `parsePackagePrice` (ganze Zahlen mit Obergrenze)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
     eines Mitreisenden), `aggregateStats`
@@ -104,9 +105,12 @@ Tests und Werkzeuge:
   (Sondergetränke) zählen mit vollem Preis als Zuzahlung und nicht zum Paket.
 - Pakete: All Inclusive (CSV-Spalte `AI`) und Fun (Spalte `F`, alkoholfrei).
   Der Rechenkern kann beide; die Auswahl in der Oberfläche fehlt noch.
-- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Reisetage und
-  Paketpreis sind ganze Zahlen ab 1 (`DrinkCalc.parseWholeNumber`); Beträge aus
-  fremden Quellen liest `DrinkCalc.parseAmount` (0 bis 1 Mrd., keine Hex-/Exponentenschreibweise).
+- Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Eingaben der
+  Nutzer sind ganze Zahlen: Reisetage 1 bis 365 (`DrinkCalc.parseDuration`),
+  Paketpreis 1 bis 100.000 € (`DrinkCalc.parsePackagePrice`). Cent haben nur
+  Getränkepreise und -summen (`DrinkCalc.parseAmount`, 0 bis 100.000, keine
+  Hex-/Exponentenschreibweise). Absurd große Zahlen werden abgelehnt.
+- Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.

@@ -11,16 +11,19 @@
     const PACKAGE_TYPES = { ALL_INCLUSIVE: 'ai', FUN: 'fun' };
     const CSV_COLUMNS = ['ID', 'Name', 'Typ', 'Preis NEU', 'Alkoholfrei', 'AI', 'F'];
     const WARNING_THRESHOLD = 0.75;
-    // Obergrenze für Beträge und Verhältnisse: größere Werte stammen aus
-    // fehlerhaften Daten und würden Prozent- und Winkelwerte überlaufen lassen.
-    const MAX_AMOUNT = 1e9;
+    // Obergrenzen: größere Werte gelten als Unsinn und werden abgelehnt. Reisetage
+    // und Paketpreis sind ganze Zahlen ab 1; nur Getränkepreise haben Cent.
+    const MAX_DURATION = 365;
+    const MAX_PACKAGE_PRICE = 100000;
+    const MAX_AMOUNT = 100000; // Getränkesummen (Bezahltes, Zuzahlung)
+    const MAX_RATIO = 1e9; // schützt Prozent- und Winkelwerte vor Überlauf
 
     function toAmount(value) {
         const number = Number(value);
         return Number.isFinite(number) ? number : 0;
     }
 
-    // Betrag aus fremder oder gespeicherter Quelle: eine Zahl von 0 bis MAX_AMOUNT oder
+    // Getränkesumme aus fremder oder gespeicherter Quelle: eine Zahl von 0 bis MAX_AMOUNT oder
     // Text in Dezimalschreibweise ("12.5", " 240 "). Negativ, Hex ("0x10"),
     // Exponent ("1e3"), Komma und leerer Text ergeben null; Number() allein ließe
     // sie durch. Cent-Beträge sind erlaubt (Getränkesummen), 0 ebenfalls.
@@ -31,10 +34,20 @@
         return Number.isFinite(amount) && amount >= 0 && amount <= MAX_AMOUNT ? amount + 0 : null; // + 0 macht aus -0 eine 0
     }
 
-    // Reisetage und Paketpreis sind ganze Zahlen ab 1; alles andere ergibt null.
-    function parseWholeNumber(value) {
+    // Ganze Zahl von 1 bis max (Standard: höchster erlaubter Paketpreis); sonst null.
+    function parseWholeNumber(value, max = MAX_PACKAGE_PRICE) {
         const amount = parseAmount(value);
-        return Number.isSafeInteger(amount) && amount >= 1 ? amount : null;
+        return Number.isSafeInteger(amount) && amount >= 1 && amount <= max ? amount : null;
+    }
+
+    // Reisetage: ganze Zahl von 1 bis 365.
+    function parseDuration(value) {
+        return parseWholeNumber(value, MAX_DURATION);
+    }
+
+    // Paketpreis: ganze Euro von 1 bis 100.000.
+    function parsePackagePrice(value) {
+        return parseWholeNumber(value, MAX_PACKAGE_PRICE);
     }
 
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
@@ -43,12 +56,12 @@
     }
 
     // Division, die nie durch 0 teilt: ohne positiven Nenner ist das Ergebnis 0.
-    // Ein unsinnig großer Quotient (winziger Nenner) ergibt ebenfalls 0.
+    // Ein unsinnig großer Quotient (winziger Nenner) wird auf MAX_RATIO gedeckelt,
+    // damit er nie überläuft und eine Überschreitung eine Überschreitung bleibt.
     function safeRatio(part, whole) {
         const divisor = toAmount(whole);
         if (divisor <= 0) return 0;
-        const ratio = toAmount(part) / divisor;
-        return Math.abs(ratio) <= MAX_AMOUNT ? ratio : 0;
+        return Math.min(Math.max(toAmount(part) / divisor, -MAX_RATIO), MAX_RATIO);
     }
 
     // Macht Text aus fremden Quellen (gescannte QR-Codes, importierte Daten) für
@@ -129,8 +142,9 @@
 
     // Text aus gespeicherten oder importierten Daten: nur echte, nicht leere
     // Zeichenketten (IDs auch als Zahl) zählen, alles andere wird ersetzt.
+    // Alle Texte werden getrimmt.
     function textOr(value, fallback) {
-        return typeof value === 'string' && value !== '' ? value : fallback;
+        return typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback;
     }
 
     function normalizeDay(dayData, fallbackDayNumber = 1, packageType, now = new Date().toISOString()) {
@@ -250,18 +264,15 @@
         return typeof value === 'object' && value !== null && !Array.isArray(value);
     }
 
-    // Reisetage und Paketpreis sind ganze Zahlen ab 1; alles andere fällt auf den
-    // Standardwert zurück. Ältere Versionen erlaubten Cent-Beträge beim Preis: Sie
-    // werden auf ganze Euro gerundet, statt den Preis zu verwerfen.
+    // Reisetage (1 bis 365) und Paketpreis (1 bis 100.000 €) sind ganze Zahlen;
+    // alles andere fällt auf den Standardwert zurück. Namen werden getrimmt.
     function normalizeProfile(profile, defaults = PROFILE_DEFAULTS) {
         const source = isPlainObject(profile) ? profile : {};
-        const amount = parseAmount(source.packagePrice);
-        const roundedPrice = amount === null ? null : parseWholeNumber(Math.round(amount));
         return {
-            name: String(source.name || defaults.name),
-            nickname: String(source.nickname || defaults.nickname),
-            duration: parseWholeNumber(source.duration) ?? defaults.duration,
-            packagePrice: roundedPrice ?? defaults.packagePrice,
+            name: textOr(source.name, defaults.name),
+            nickname: textOr(source.nickname, defaults.nickname),
+            duration: parseDuration(source.duration) ?? defaults.duration,
+            packagePrice: parsePackagePrice(source.packagePrice) ?? defaults.packagePrice,
         };
     }
 
@@ -271,7 +282,7 @@
             .filter((companion) => isPlainObject(companion) && String(companion.nickname ?? '').trim() !== '')
             .map((companion) => ({
                 nickname: String(companion.nickname).trim(),
-                limit: parseAmount(companion.limit) ?? 0,
+                limit: parsePackagePrice(companion.limit) ?? 0,
                 spent: parseAmount(companion.spent) ?? 0,
                 extra: parseAmount(companion.extra) ?? 0,
                 lastUpdate: typeof companion.lastUpdate === 'string' ? companion.lastUpdate : now,
@@ -279,10 +290,10 @@
     }
 
     // Liest den Inhalt eines gescannten QR-Codes: [Spitzname, Limit, Paket-Gesamt,
-    // Zuzahlung]. Verlangt werden ein Name (getrimmt) und Beträge laut parseAmount
-    // (auch als Text, z. B. "240"); alles andere ergibt null, damit keine
-    // Nicht-Zahlen (NaN) in der Vergleichstabelle landen. Limit 0 ist erlaubt, die Tabelle rechnet
-    // über safeRatio.
+    // Zuzahlung]. Verlangt werden ein Name (getrimmt), das Limit als ganzer
+    // Paketpreis (parsePackagePrice) und die Getränkesummen laut parseAmount (auch
+    // als Text, z. B. "240"); alles andere ergibt null, damit keine Nicht-Zahlen
+    // in der Vergleichstabelle landen.
     function parseCompanionPayload(text, now = new Date().toISOString()) {
         let data;
         try {
@@ -292,12 +303,13 @@
         }
         if (!Array.isArray(data) || data.length < 4) return null;
 
-        const [nickname, ...values] = data;
+        const [nickname, limitValue, spentValue, extraValue] = data;
         if (typeof nickname !== 'string' || nickname.trim() === '') return null;
-        const amounts = values.slice(0, 3).map(parseAmount);
-        if (amounts.includes(null)) return null;
+        const limit = parsePackagePrice(limitValue);
+        const spent = parseAmount(spentValue);
+        const extra = parseAmount(extraValue);
+        if (limit === null || spent === null || extra === null) return null;
 
-        const [limit, spent, extra] = amounts;
         return { nickname: nickname.trim(), limit, spent, extra, lastUpdate: now };
     }
 
@@ -382,7 +394,11 @@
         BACKUP_FORMAT,
         BACKUP_VERSION,
         parseAmount,
+        MAX_DURATION,
+        MAX_PACKAGE_PRICE,
         parseWholeNumber,
+        parseDuration,
+        parsePackagePrice,
         normalizeProfile,
         normalizeState,
         parseCompanionPayload,

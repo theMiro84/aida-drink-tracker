@@ -184,18 +184,22 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
             type: input.type,
             inputmode: input.getAttribute('inputmode'),
             min: input.getAttribute('min'),
+            max: input.getAttribute('max'),
             step: input.getAttribute('step'),
         }));
-        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', step: '1' }, id);
+        const max = id === 'prof-duration' ? '365' : '100000';
+        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', max, step: '1' }, id);
     }
     assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3']]) {
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
         dialogs.length = 0;
+        await page.fill('#prof-nickname', '  Zed  ');
         await page.fill('#prof-duration', duration);
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (mindestens 1) und einen ganzen Paketpreis ab 1 € angeben.'], `${duration} Tage / ${price} €`);
+        assert.equal(await page.evaluate(() => state.profile.nickname), 'Gaston', 'Spitzname wird bei ungültigen Zahlen nicht übernommen');
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen ganzen Paketpreis (1 bis 100.000 €) angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');
@@ -204,10 +208,14 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
 
 test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async () => {
     dialogs.length = 0;
+    await page.fill('#prof-name', '  Mirco  ');
+    await page.fill('#prof-nickname', '  Gaston  ');
     await page.fill('#prof-duration', '8');
     await page.fill('#prof-price', '200');
     await page.click('#save-profile-btn');
     assert.deepEqual(dialogs, ['Profil aktualisiert!']);
+    const { profile } = await savedState();
+    assert.deepEqual([profile.name, profile.nickname], ['Mirco', 'Gaston'], 'Texte werden getrimmt gespeichert');
     await page.waitForSelector('#view-dashboard:not(.hidden)');
     await expectText('#stats-remaining', '194,50 €');
     await expectText('#status-badge', '3% erreicht');
@@ -215,20 +223,24 @@ test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async
     await expectText('#limit-info', 'Limit verbleibend: 25,00 €');
 });
 
-test('Vergleichstabelle: mehrere Mitreisende, sortiert, ohne Division durch 0', async () => {
+test('Vergleichstabelle: mehrere Mitreisende, sortiert, ungültige Limits abgelehnt', async () => {
     await goTo('dashboard');
     // Mitreisende kommen in der App nur per QR-Scan; der Test übergibt den gescannten Inhalt direkt.
     const accepted = await page.evaluate(() => [
         processScannedCompanion(JSON.stringify(['Anna', 240, 120, 10])),
-        processScannedCompanion(JSON.stringify(['Ben', 0, 50, 0])),
+        processScannedCompanion(JSON.stringify(['Ben', 1000, 50, 0])),
         processScannedCompanion(JSON.stringify(['Cleo', 100, 250, 0])),
         processScannedCompanion('kein json'),
         // Nicht-Zahlen und fehlende Werte gelten als ungültiger Code und werden nicht gespeichert.
         processScannedCompanion(JSON.stringify(['Dora', 'abc', 1, 0])),
         processScannedCompanion(JSON.stringify(['Dora', 240, null, 0])),
         processScannedCompanion(JSON.stringify(['', 240, 1, 0])),
+        // Das Limit ist ein ganzer Paketpreis von 1 bis 100.000 €.
+        processScannedCompanion(JSON.stringify(['Dora', 0, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 100001, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240.5, 1, 0])),
     ]);
-    assert.deepEqual(accepted, [true, true, true, false, false, false, false]);
+    assert.deepEqual(accepted, [true, true, true, false, false, false, false, false, false, false]);
 
     await page.waitForSelector('#social-table-wrapper:not(.hidden)');
     const rows = await page.locator('#social-ranking-body tr').evaluateAll((trs) =>
@@ -237,7 +249,7 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ohne Division durch 0', 
     assert.deepEqual(rows, [
         ['Cleo', '250,00 €', '250%', ''],
         ['Anna', '120,00 €', '50%', ''],
-        ['Ben', '50,00 €', '0%', ''],
+        ['Ben', '50,00 €', '5%', ''],
         ['Gaston (Du)', '5,50 €', '3%', 'ich'],
     ]);
 });
