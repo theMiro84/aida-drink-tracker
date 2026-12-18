@@ -921,8 +921,8 @@ function updateUI() {
     renderDayRing();
 
     if (elements.nextDayBtn) {
-        const label = elements.nextDayBtn.firstChild;
-        if (label && label.nodeType === Node.TEXT_NODE) label.textContent = isLastTravelDay() ? 'Abreisetag starten\n' : 'Nächster Tag\n';
+        const label = document.getElementById('next-day-label');
+        if (label) label.textContent = isLastTravelDay() ? 'Abreisetag starten' : 'Nächster Tag';
         elements.nextDayBtn.disabled = state.currentDay.isDeparture === true;
     }
 
