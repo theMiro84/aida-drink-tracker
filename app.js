@@ -168,7 +168,7 @@ function getGoalTotal() {
 }
 
 function isLastTravelDay() {
-    return !state.currentDay.isDeparture && state.currentDay.day === state.profile.duration;
+    return DrinkCalc.isLastTravelDay(state.currentDay, state.profile.duration);
 }
 
 function undoLastDrink() {

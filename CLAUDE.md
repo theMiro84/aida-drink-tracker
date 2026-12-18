@@ -54,7 +54,8 @@ App (Vanilla JS, kein Build-Schritt):
   - Geld und Text: `roundMoney`, `safeRatio`, `formatMoney`, `escapeHtml`
   - Paket: `dailyGoal`, `isIncluded`, `sumIncluded`, `sumExtra`, `progress`,
     `ringProgress` (ungedeckelter Ring-Winkel, Prozent über 100 %),
-    `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet)
+    `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
+    `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
     `normalizeState`, `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
@@ -82,8 +83,8 @@ Tests und Werkzeuge:
 - `.github/`: GitHub Action `Tests`.
 - `.claude/`: Modelle (`settings.json`) und Subagenten (`agents/`).
 - `CLAUDE.md` (diese Datei), `README.md`, `LICENSE` (MIT), `.gitignore`, `.gitattributes`.
-- `BACKLOG.md`: vorgemerkte Änderungen aus dem Reise-Feedback (Rückmeldung beim
-  Buchen, Abreisetag, Auswertungen, Gamification) und Liste des Erledigten.
+- `BACKLOG.md`: vorgemerkte Änderungen aus dem Reise-Feedback (Auswertungen,
+  Gamification) und Liste des Erledigten.
 
 ## Befehle
 

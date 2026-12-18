@@ -147,6 +147,15 @@
         return roundMoney((first ? toAmount(first.total) : 0) + own);
     }
 
+    // Ist der aktuelle Tag der letzte Reisetag (Tage laut Paket), von dem aus der
+    // Abreisetag beginnt? Nur bei exakt `day === duration` und ohne Abreisetag.
+    // Alte Daten mit `day > duration` bleiben unverändert (kein Abreisetag).
+    function isLastTravelDay(currentDay, duration) {
+        if (!isPlainObject(currentDay) || currentDay.isDeparture === true) return false;
+        const days = Number(duration);
+        return Number.isInteger(days) && days >= 1 && Number(currentDay.day) === days;
+    }
+
     // Summen über alle Reisetage. Gerechnet wird aus den Getränken, nicht aus
     // gespeicherten Tagessummen.
     function aggregateStats(days, packageType) {
@@ -343,6 +352,7 @@
         progress,
         ringProgress,
         goalTotal,
+        isLastTravelDay,
         migrateDrinkId,
         normalizeDay,
         aggregateStats,

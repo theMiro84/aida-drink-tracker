@@ -221,6 +221,22 @@ test('CSV-Parser: Spaltenreihenfolge ist egal, fehlende ID fällt auf die Zeilen
     assert.deepEqual(calc.parseDrinksCsv(''), []);
 });
 
+test('Abreisetag: beginnt nur am letzten Reisetag (isLastTravelDay)', () => {
+    const day = (n, extra = {}) => calc.normalizeDay({ day: n, ...extra });
+    assert.equal(calc.isLastTravelDay(day(14), 14), true);
+    assert.equal(calc.isLastTravelDay(day(13), 14), false);
+    assert.equal(calc.isLastTravelDay(day(1), 1), true, 'eintägige Reise');
+    assert.equal(calc.isLastTravelDay(day(15, { isDeparture: true }), 14), false, 'Abreisetag selbst nicht');
+    assert.equal(calc.isLastTravelDay(day(15), 14), false, 'alte Daten mit day > duration bleiben unverändert');
+    assert.equal(calc.isLastTravelDay(day(9), '9'), true, 'duration als Zahl in Text');
+    for (const bad of [null, undefined, 0, -1, 1.5, NaN, 'x']) {
+        assert.equal(calc.isLastTravelDay(day(1), bad), false, `duration ${bad}`);
+    }
+    for (const bad of [null, undefined, 'x', 5]) {
+        assert.equal(calc.isLastTravelDay(bad, 14), false, `currentDay ${bad}`);
+    }
+});
+
 test('Abreisetag: wird mit Tag 1 verrechnet (goalTotal)', () => {
     const archive = [calc.normalizeDay({ day: 1, drinks: [drink(10)] }), calc.normalizeDay({ day: 2, drinks: [drink(7)] })];
     const normal = calc.normalizeDay({ day: 3, drinks: [drink(5)] });
