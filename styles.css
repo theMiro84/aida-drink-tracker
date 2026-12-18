@@ -1302,6 +1302,7 @@ body.is-searching .search-section {
     width: 100%;
     max-width: 24rem;
     max-height: 90vh;
+    max-height: calc(100dvh - 2 * var(--space-md));
     overflow-y: auto;
     position: relative;
 }
@@ -1332,7 +1333,25 @@ body.is-searching .search-section {
     border-radius: var(--radius-xl);
     overflow: hidden;
     background-color: var(--surface-container-highest);
-    min-height: 250px;
+    /* Platzhalter vor dem Kamerastart; mit Bild bestimmt das Video die Höhe (4:3, siehe startScanner). */
+    min-height: 11rem;
+}
+
+/* Stopp-Button bleibt sichtbar, auch wenn die Kamera ein höheres Bild liefert. */
+#toggle-scan-btn {
+    position: sticky;
+    bottom: 0;
+    background-color: var(--surface-container-lowest);
+}
+
+/* Aktiver Scan: roter Rand und Schrift (.secondary-btn würde die Farbe sonst überschreiben). */
+.secondary-btn.text-error {
+    color: var(--color-error);
+    border-color: var(--error-tint-30);
+}
+
+.secondary-btn.text-error:active {
+    background-color: var(--error-tint-05);
 }
 
 #my-qr-code {
