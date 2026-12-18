@@ -204,7 +204,7 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
         assert.equal(await page.evaluate(() => state.profile.nickname), 'Gaston', 'Spitzname wird bei ungültigen Zahlen nicht übernommen');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen Paketpreis (1 bis 100.000 €, höchstens 2 Nachkommastellen) angeben.'], `${duration} Tage / ${price} €`);
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen Paketpreis (1 bis 100.000 €, höchstens 2 Nachkommastellen, Komma für Cent, ohne Tausenderpunkt) angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');

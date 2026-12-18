@@ -39,7 +39,7 @@ function saveProfileData() {
     if (duration === null || packagePrice === null) {
         alert(
             `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen Paketpreis ` +
-                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €, höchstens 2 Nachkommastellen) angeben.`
+                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €, höchstens 2 Nachkommastellen, Komma für Cent, ohne Tausenderpunkt) angeben.`
         );
         return;
     }

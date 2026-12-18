@@ -199,7 +199,7 @@ Abgesichert sind:
 - Abreisetag: Reisetage laut Paket (AIDA zählt Nächte); der Abreisetag ist ein eigener Tag, der mit Tag 1 gegen ein Tagesziel verrechnet wird, die Gesamtbilanz nutzt weiter den Paketpreis
 - Gesamtbilanz gegen den Paketpreis, nicht gegen die Summe der Tagesziele
 - Sondergetränke außerhalb des Pakets: voller Preis als Zuzahlung, kein Beitrag zum Paket
-- Eingaben im Profil: Reisetage ganze Zahlen von 1 bis 365, Paketpreis 1 bis 100.000 € mit höchstens zwei Nachkommastellen, Eingabe auch mit deutschem Komma (244,30); Texte werden getrimmt
+- Eingaben im Profil: Reisetage ganze Zahlen von 1 bis 365, Paketpreis 1 bis 100.000 € mit höchstens zwei Nachkommastellen, Eingabe auch mit deutschem Komma (244,30), ohne Tausenderpunkt (1.200 wird abgelehnt, die Meldung sagt es); Texte werden getrimmt
 - keine Division durch 0
 - Getränkedaten: Schema, eindeutige IDs, gültige Preise und Kennzeichen
 - Eine Getränke-CSV mit ungültigem Preis (negativ, über 100.000 €, kein Betrag) wird als Ganzes verweigert; die Konsole nennt die fehlerhaften Zeilen

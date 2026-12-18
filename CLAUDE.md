@@ -116,6 +116,8 @@ Tests und Werkzeuge:
 - Das Paketpreis-Feld im Profil ist ein Textfeld mit Dezimaltastatur; das
   deutsche Komma ("244,30") liest `DrinkCalc.parsePackagePriceInput`, nicht der
   Browser (`type=number` wäre je nach Browser und Systemsprache unsicher).
+  Tausenderpunkte ("1.200", "1.234,50") werden abgelehnt, nicht geraten; die
+  Fehlermeldung nennt das ("Komma für Cent, ohne Tausenderpunkt").
 - Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
 - `data/getraenke.csv` mit einem ungültigen Preis (leer, Text, negativ, über
   100.000 €) wird als Ganzes verweigert: `parseDrinksCsv` wirft `DrinksCsvError`,
