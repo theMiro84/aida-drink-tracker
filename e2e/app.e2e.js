@@ -197,7 +197,7 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
     assert.deepEqual(await attributesOf('prof-price'), { type: 'text', inputmode: 'decimal', min: null, max: null, step: null });
     assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.555'], ['9', '1.234,50'], ['9', '240,555'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.555'], ['9', '1.234,50'], ['9', '1.200'], ['9', '240,555'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
         dialogs.length = 0;
         await page.fill('#prof-nickname', '  Zed  ');
         await page.fill('#prof-duration', duration);

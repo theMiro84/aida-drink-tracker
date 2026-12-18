@@ -422,9 +422,12 @@ test('Paketpreis-Eingabe: deutsches Komma wird als Dezimalzeichen gelesen', () =
         assert.equal(calc.parsePackagePriceInput(input), expected, String(input));
     });
     // Tausenderpunkt, zwei Kommas, dritte Nachkommastelle, loses Komma: abgelehnt statt geraten.
-    ['1.234,50', '2,4,5', '240,555', '240,', ',5', '0,5', '', 'abc', '1e3', '100000,01', null, undefined].forEach((input) => {
+    ['1.234,50', '1.200', '10.000', '100.000', '240,500', '240.500', '2,4,5', '240,555', '240,', ',5', '0,5', '', 'abc', '1e3', '100000,01', null, undefined].forEach((input) => {
         assert.equal(calc.parsePackagePriceInput(input), null, String(input));
     });
+    // Ein Tausenderpunkt ohne Komma wird nicht als Cent-Betrag gelesen (1.200 ≠ 1,20 €).
+    assert.equal(calc.parsePackagePrice('1.200'), null);
+    assert.equal(calc.parsePackagePrice(1200), 1200);
     // Das Komma gilt nur für die Eingabe; gespeicherte und gescannte Werte bleiben streng.
     assert.equal(calc.parsePackagePrice('244,30'), null);
 });

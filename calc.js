@@ -48,8 +48,10 @@
 
     // Paketpreis: 1 bis 100.000 €, höchstens zwei Nachkommastellen (Cent). Eine
     // dritte Stelle wird abgelehnt statt gerundet, damit eine Eingabe nie still
-    // verändert wird.
+    // verändert wird. Das gilt auch für eine Null als dritte Stelle: "1.200" ist
+    // vermutlich 1.200 € mit Tausenderpunkt, nicht 1,20 €.
     function parsePackagePrice(value) {
+        if (typeof value === 'string' && /\.\d{3,}/.test(value)) return null;
         const amount = parseAmount(value);
         if (amount === null || amount < 1 || amount > MAX_PACKAGE_PRICE) return null;
         return Math.round(amount * 100) / 100 === amount ? amount : null;
