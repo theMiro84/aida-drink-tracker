@@ -260,6 +260,18 @@ test('Tageszahlen: nur ganze Zahlen von 1 bis 366 bleiben, sonst gilt die Reihen
     assert.equal(calc.normalizeDay({ day: 366 }, 1, undefined, NOW).day, 366);
 });
 
+test('Tageszahlen: Archiv und aktueller Tag werden fortlaufend ab 1 nummeriert, auch bei falschen Zahlen', () => {
+    const day = (number, isDeparture) => ({ day: number, drinks: [], ...(isDeparture ? { isDeparture: true } : {}) });
+    // Der erste Archiv-Tag trägt 2 statt 1, der aktuelle Tag 9 statt 3: beides gültige Zahlen, aber falsch.
+    const state = calc.normalizeState({ archive: [day(2), day(2)], currentDay: day(9, true) }, undefined, NOW);
+    assert.deepEqual(state.archive.map((entry) => entry.day), [1, 2]);
+    assert.equal(state.currentDay.day, 3);
+    assert.equal(state.currentDay.isDeparture, true);
+    // Damit findet goalTotal am Abreisetag Tag 1 wieder.
+    const withDrinks = calc.normalizeState({ archive: [{ day: 2, drinks: [drink(10)] }], currentDay: day(7, true) }, undefined, NOW);
+    assert.equal(calc.goalTotal(withDrinks.archive, withDrinks.currentDay), 10);
+});
+
 test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
     const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
     assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);

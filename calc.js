@@ -355,14 +355,16 @@
 
     // Bringt einen kompletten Zustand (aus einer Sicherung) in die aktuelle Form.
     // Summen werden aus den Getränken neu berechnet, unbekannte Felder entfallen.
+    // Tageszahlen folgen der Reihenfolge (Archiv 1, 2, 3 ..., dann der aktuelle Tag):
+    // goalTotal, isLastTravelDay und startNewDay verlassen sich darauf.
     function normalizeState(raw, packageType, now = new Date().toISOString()) {
         const source = isPlainObject(raw) ? raw : {};
         const archive = Array.isArray(source.archive)
-            ? source.archive.filter(isPlainObject).map((day, index) => normalizeDay(day, index + 1, packageType, now))
+            ? source.archive.filter(isPlainObject).map((day, index) => normalizeDay({ ...day, day: index + 1 }, index + 1, packageType, now))
             : [];
         return {
             profile: normalizeProfile(source.profile),
-            currentDay: normalizeDay(isPlainObject(source.currentDay) ? source.currentDay : null, archive.length + 1, packageType, now),
+            currentDay: normalizeDay({ ...(isPlainObject(source.currentDay) ? source.currentDay : null), day: archive.length + 1 }, archive.length + 1, packageType, now),
             archive,
             companions: normalizeCompanions(source.companions, now),
         };

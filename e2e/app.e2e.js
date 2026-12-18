@@ -466,6 +466,23 @@ test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte
     await brokenPage.context().close();
 });
 
+test('Getränk buchen: Texte werden schon beim Speichern getrimmt, leere Felder fallen auf Standardwerte', async () => {
+    const trimPage = await openApp();
+    const result = await trimPage.evaluate((key) => {
+        addDrink({ id: ' X1 ', name: '  Cola  ', category: ' Softdrinks ', price: 2, isAI: true });
+        addDrink({ id: '   ', name: 'Wasser', category: '   ', price: 1, isAI: true });
+        addDrink({ id: 'X3', name: '   ', price: 1, isAI: true });
+        return { drinks: state.currentDay.drinks.map(({ id, name, category }) => [id, name, category]), stored: JSON.parse(localStorage.getItem(key)).currentDay.drinks.map((drink) => drink.name) };
+    }, STORAGE_KEY);
+    // Ein Name nur aus Leerzeichen wird nicht gebucht.
+    assert.deepEqual(result.drinks, [
+        ['X1', 'Cola', 'Softdrinks'],
+        ['custom', 'Wasser', 'Sonstiges'],
+    ]);
+    assert.deepEqual(result.stored, ['Cola', 'Wasser']);
+    await trimPage.context().close();
+});
+
 test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {
     const searchFirst = await page.evaluate(() => {
         const search = document.querySelector('#view-tag .search-section');
