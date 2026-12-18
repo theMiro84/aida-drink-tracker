@@ -438,3 +438,14 @@ test('Paketpreis-Eingabe: deutsches Komma wird als Dezimalzeichen gelesen', () =
     // Das Komma gilt nur für die Eingabe; gespeicherte und gescannte Werte bleiben streng.
     assert.equal(calc.parsePackagePrice('244,30'), null);
 });
+
+test('Paketpreis anzeigen: Komma statt Punkt, ganzzahlig ohne Cent, sonst zwei Stellen', () => {
+    assert.equal(calc.formatPackagePriceInput(240), '240');
+    assert.equal(calc.formatPackagePriceInput(244.3), '244,30');
+    assert.equal(calc.formatPackagePriceInput(1234.56), '1234,56');
+    assert.equal(calc.formatPackagePriceInput(0.5), '0,50');
+    // Rundreise: was angezeigt wird, liest parsePackagePriceInput wieder zum selben Preis.
+    [240, 244.3, 99.99, 100000, 1.05].forEach((price) => {
+        assert.equal(calc.parsePackagePriceInput(calc.formatPackagePriceInput(price)), price, String(price));
+    });
+});

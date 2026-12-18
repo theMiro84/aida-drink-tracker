@@ -66,6 +66,13 @@
         return parsePackagePrice(typeof trimmed === 'string' && /^\d+,\d+$/.test(trimmed) ? trimmed.replace(',', '.') : trimmed);
     }
 
+    // Gegenstück zu parsePackagePriceInput: Paketpreis für das Profilfeld, mit Komma
+    // statt Punkt, ganzzahlig ohne Nachkommastellen, sonst immer mit zwei ("244,30").
+    function formatPackagePriceInput(price) {
+        const amount = toAmount(price);
+        return (Number.isInteger(amount) ? String(amount) : amount.toFixed(2)).replace('.', ',');
+    }
+
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
     function roundMoney(value) {
         return Math.round((toAmount(value) + Number.EPSILON) * 100) / 100;
@@ -433,6 +440,7 @@
         parseDuration,
         parsePackagePrice,
         parsePackagePriceInput,
+        formatPackagePriceInput,
         normalizeProfile,
         normalizeState,
         parseCompanionPayload,

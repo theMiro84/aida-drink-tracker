@@ -58,7 +58,7 @@ App (Vanilla JS, kein Build-Schritt):
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Zahlen: `parseAmount` (Getränkesummen), `parseWholeNumber`, `parseDuration`,
     `parsePackagePrice`, `parsePackagePriceInput` (Paketpreis mit Cent, liest
-    auch das deutsche Komma)
+    auch das deutsche Komma), `formatPackagePriceInput` (Gegenstück für die Anzeige)
   - Daten: `parseDrinksCsv`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
     eines Mitreisenden), `aggregateStats`

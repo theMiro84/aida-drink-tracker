@@ -26,8 +26,7 @@ function renderProfile() {
     document.getElementById('prof-nickname').value = state.profile.nickname;
     document.getElementById('prof-duration').value = state.profile.duration;
     // Deutsche Schreibweise: Komma, bei Cent immer zwei Stellen ("244,30").
-    const price = state.profile.packagePrice;
-    document.getElementById('prof-price').value = (Number.isInteger(price) ? String(price) : price.toFixed(2)).replace('.', ',');
+    document.getElementById('prof-price').value = DrinkCalc.formatPackagePriceInput(state.profile.packagePrice);
 }
 
 function saveProfileData() {
