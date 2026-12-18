@@ -465,6 +465,15 @@ test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte
     await brokenPage.context().close();
 });
 
+test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {
+    const searchFirst = await page.evaluate(() => {
+        const search = document.querySelector('#view-tag .search-section');
+        const favorites = document.querySelector('#view-tag .favorites-section');
+        return Boolean(search.compareDocumentPosition(favorites) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    assert.ok(searchFirst);
+});
+
 test('Scanner-Fenster: Stopp-Button bleibt im Modal sichtbar, auch bei hohem Kamerabild', async () => {
     await page.evaluate(() => {
         switchScreen('history');
@@ -510,6 +519,12 @@ test('Ringe laufen über 100 % hinaus: ein Bogen mit absolutem Winkel und ungede
     // Endzustand abwarten: Der Tween dauert 1 s.
     const settle = (target) => target.waitForTimeout(1300);
 
+    // Kein Ring-Schichten-Aufbau mehr: ein Bogen je Ring, kein zweiter Ring.
+    const single = await openRings(20);
+    assert.equal(await single.locator('.ring-arc').count(), 2);
+    assert.equal(await single.locator('#progress-ring-2, #overall-progress-ring-2, .ring-layer, .ring-head').count(), 0);
+    await single.context().close();
+
     // 0 %: Bogen und Kappen unsichtbar.
     const idle = await openRings(0);
     let info = await ringInfo(idle, '#progress-ring');
@@ -525,31 +540,31 @@ test('Ringe laufen über 100 % hinaus: ein Bogen mit absolutem Winkel und ungede
     assert.equal(info.visibility, 'hidden');
     await idle.context().close();
 
-    // Die Umrechnung steckt im Rechenkern (tests/calc.test.js); hier zählt die Verdrahtung.
-    // 230 % = 828°: zwei volle Runden plus Rest.
-    const [price, badge, angle] = [46, '230% erreicht', 828];
-    const target = await openRings(price);
-    await settle(target);
-    info = await ringInfo(target, '#progress-ring');
-    assert.equal(info.angle, String(angle), `Tag bei ${badge}`);
-    assert.ok(Math.abs(info.a - angle) < 0.01, `Tag, --a ${info.a} bei ${badge}`);
-    assert.ok(!info.idle);
-    assert.equal(info.visibility, 'visible');
-    assert.equal(info.cap, 'visible');
-    assert.ok(!(await target.locator('#view-tag .ring-info').textContent()).includes('%'));
-    await target.click('.nav-item[data-screen="dashboard"]');
-    await target.waitForSelector('#view-dashboard:not(.hidden)');
-    await expectText('#status-badge', badge, target);
-    assert.equal(await target.locator('#status-badge').getAttribute('class'), 'badge-blue');
-    await settle(target);
-    info = await ringInfo(target, '#overall-progress-ring');
-    assert.equal(info.angle, String(angle), `Paket bei ${badge}`);
-    assert.ok(Math.abs(info.a - angle) < 0.01, `Paket, --a ${info.a} bei ${badge}`);
-    assert.equal(info.visibility, 'visible');
-    await target.context().close();
+    // Je Betrag: [Preis, Badge, Winkel]. 100 % = 360°, 150 % = 540°, 230 % = 828°.
+    for (const [price, badge, angle] of [[20, '100% erreicht', 360], [30, '150% erreicht', 540], [46, '230% erreicht', 828]]) {
+        const target = await openRings(price);
+        await settle(target);
+        info = await ringInfo(target, '#progress-ring');
+        assert.equal(info.angle, String(angle), `Tag bei ${badge}`);
+        assert.ok(Math.abs(info.a - angle) < 0.01, `Tag, --a ${info.a} bei ${badge}`);
+        assert.ok(!info.idle);
+        assert.equal(info.visibility, 'visible');
+        assert.equal(info.cap, 'visible');
+        assert.ok(!(await target.locator('#view-tag .ring-info').textContent()).includes('%'));
+        await target.click('.nav-item[data-screen="dashboard"]');
+        await target.waitForSelector('#view-dashboard:not(.hidden)');
+        await expectText('#status-badge', badge, target);
+        assert.equal(await target.locator('#status-badge').getAttribute('class'), price >= 20 ? 'badge-blue' : 'badge-amber');
+        await settle(target);
+        info = await ringInfo(target, '#overall-progress-ring');
+        assert.equal(info.angle, String(angle), `Paket bei ${badge}`);
+        assert.ok(Math.abs(info.a - angle) < 0.01, `Paket, --a ${info.a} bei ${badge}`);
+        assert.equal(info.visibility, 'visible');
+        await target.context().close();
+    }
 });
 
-test('Ringe: bei reduzierter Bewegung sofort am Zielwert', async () => {
+test('Ringe füllen sich animiert von 0; bei reduzierter Bewegung sofort', async () => {
     const saved = {
         profile: { name: 'Ring', nickname: 'Ring', duration: 1, packagePrice: 20 },
         archive: [],
@@ -557,6 +572,15 @@ test('Ringe: bei reduzierter Bewegung sofort am Zielwert', async () => {
         companions: [],
     };
     const angleNow = (target) => target.locator('#overall-progress-ring').evaluate((el) => parseFloat(el.style.getPropertyValue('--a')));
+
+    const animated = await openApp(saved);
+    await animated.click('.nav-item[data-screen="dashboard"]');
+    await animated.waitForTimeout(300);
+    const mid = await angleNow(animated);
+    assert.ok(mid > 0 && mid < 540, `Zwischenwert ${mid}`);
+    await animated.waitForTimeout(1200);
+    assert.ok(Math.abs((await angleNow(animated)) - 540) < 0.01);
+    await animated.context().close();
 
     const still = await openApp(saved);
     await still.emulateMedia({ reducedMotion: 'reduce' });
