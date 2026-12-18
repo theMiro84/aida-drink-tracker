@@ -150,12 +150,12 @@ function saveState() {
 // --- 4. AKTIONEN ---
 
 function addDrink(drink) {
-    if (!drink || !drink.name) return;
+    if (!drink || !String(drink.name ?? '').trim()) return;
 
     state.currentDay.drinks.push({
-        id: String(drink.id || 'custom'),
-        name: String(drink.name),
-        category: String(drink.category || 'Sonstiges'),
+        id: String(drink.id || 'custom').trim() || 'custom',
+        name: String(drink.name).trim(),
+        category: String(drink.category || 'Sonstiges').trim() || 'Sonstiges',
         price: DrinkCalc.parseAmount(drink.price) ?? 0,
         isNonAlcoholic: drink.isNonAlcoholic === true,
         isAI: drink.isAI === true,
