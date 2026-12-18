@@ -358,3 +358,21 @@ test('QR-Daten eines Mitreisenden: Spitzname wird getrimmt, Hex- und Exponentens
     // Überlange Ziffernfolgen wären als Zahl unendlich und gelten nicht als Betrag.
     assert.equal(calc.parseCompanionPayload(JSON.stringify(['Anna', '1'.padEnd(400, '0'), 1, 0])), null);
 });
+
+test('Riesige Beträge aus QR-Codes führen nie zu Infinity in Prozent- oder Ringwerten', () => {
+    // Obergrenze für Beträge: eine Milliarde.
+    assert.equal(calc.parseAmount(1e9), 1e9);
+    [1e9 + 1, 1e307, '1'.repeat(308), `1${'0'.repeat(20)}`].forEach((value) => assert.equal(calc.parseAmount(value), null, String(value)));
+    assert.equal(calc.parseWholeNumber(1e9 + 1), null);
+    assert.equal(calc.parseCompanionPayload(JSON.stringify(['Big', 1, '1'.repeat(308), 0])), null);
+
+    // Winzige Limits dürfen den Quotienten nicht überlaufen lassen.
+    const tiny = `0.${'0'.repeat(300)}1`;
+    assert.equal(calc.parseAmount(tiny), 1e-301);
+    assert.equal(calc.safeRatio(1e9, 1e-301), 0);
+    assert.equal(calc.safeRatio(1e9, 1e-299), 0);
+    assert.equal(calc.safeRatio(50, 100), 0.5);
+    const ring = calc.ringProgress(1e9, 1e-299);
+    assert.ok(Number.isFinite(ring.percent) && Number.isFinite(ring.angle));
+    assert.ok(Number.isFinite(calc.progress(1e9, 1e-301).percent));
+});

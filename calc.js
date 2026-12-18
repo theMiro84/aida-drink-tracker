@@ -11,13 +11,16 @@
     const PACKAGE_TYPES = { ALL_INCLUSIVE: 'ai', FUN: 'fun' };
     const CSV_COLUMNS = ['ID', 'Name', 'Typ', 'Preis NEU', 'Alkoholfrei', 'AI', 'F'];
     const WARNING_THRESHOLD = 0.75;
+    // Obergrenze für Beträge und Verhältnisse: größere Werte stammen aus
+    // fehlerhaften Daten und würden Prozent- und Winkelwerte überlaufen lassen.
+    const MAX_AMOUNT = 1e9;
 
     function toAmount(value) {
         const number = Number(value);
         return Number.isFinite(number) ? number : 0;
     }
 
-    // Betrag aus fremder oder gespeicherter Quelle: eine endliche Zahl ab 0 oder
+    // Betrag aus fremder oder gespeicherter Quelle: eine Zahl von 0 bis MAX_AMOUNT oder
     // Text in Dezimalschreibweise ("12.5", " 240 "). Negativ, Hex ("0x10"),
     // Exponent ("1e3"), Komma und leerer Text ergeben null; Number() allein ließe
     // sie durch. Cent-Beträge sind erlaubt (Getränkesummen), 0 ebenfalls.
@@ -25,7 +28,7 @@
         const amount =
             typeof value === 'number' ? value : typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
         // Überlange Ziffernfolgen ergeben Infinity und zählen nicht als Betrag.
-        return Number.isFinite(amount) && amount >= 0 ? amount + 0 : null; // + 0 macht aus -0 eine 0
+        return Number.isFinite(amount) && amount >= 0 && amount <= MAX_AMOUNT ? amount + 0 : null; // + 0 macht aus -0 eine 0
     }
 
     // Reisetage und Paketpreis sind ganze Zahlen ab 1; alles andere ergibt null.
@@ -40,10 +43,12 @@
     }
 
     // Division, die nie durch 0 teilt: ohne positiven Nenner ist das Ergebnis 0.
+    // Ein unsinnig großer Quotient (winziger Nenner) ergibt ebenfalls 0.
     function safeRatio(part, whole) {
         const divisor = toAmount(whole);
         if (divisor <= 0) return 0;
-        return toAmount(part) / divisor;
+        const ratio = toAmount(part) / divisor;
+        return Math.abs(ratio) <= MAX_AMOUNT ? ratio : 0;
     }
 
     // Macht Text aus fremden Quellen (gescannte QR-Codes, importierte Daten) für

@@ -106,7 +106,7 @@ Tests und Werkzeuge:
   Der Rechenkern kann beide; die Auswahl in der Oberfläche fehlt noch.
 - Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Reisetage und
   Paketpreis sind ganze Zahlen ab 1 (`DrinkCalc.parseWholeNumber`); Beträge aus
-  fremden Quellen liest `DrinkCalc.parseAmount` (keine Hex-/Exponentenschreibweise).
+  fremden Quellen liest `DrinkCalc.parseAmount` (0 bis 1 Mrd., keine Hex-/Exponentenschreibweise).
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.
