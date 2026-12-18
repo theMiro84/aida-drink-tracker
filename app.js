@@ -629,7 +629,8 @@ function renderHistory() {
 
 function updateSummaryCard() {
     const alcoholicCount = state.currentDay.drinks.filter((d) => !d.isNonAlcoholic).length;
-    updateSummary(state.currentDay.drinks.length, alcoholicCount, state.currentDay.total);
+    // Das Budget (Betrag und Balken) rechnet am Abreisetag wie der Ring mit Tag 1; die Anzahlen zählen nur heute.
+    updateSummary(state.currentDay.drinks.length, alcoholicCount, getGoalTotal());
 }
 
 function getTimeGroupName(timestamp) {
@@ -899,7 +900,7 @@ function renderDayRing(replay = false) {
 }
 
 function updateUI() {
-    if (elements.dayLabel) elements.dayLabel.textContent = state.currentDay.isDeparture ? 'Abreisetag' : `Tag ${state.currentDay.day}`;
+    if (elements.dayLabel) elements.dayLabel.textContent = state.currentDay.isDeparture ? 'Abreise' : `Tag ${state.currentDay.day}`;
     elements.totalAmount.textContent = formatCurrency(state.currentDay.total);
 
     const canUndoDrink = state.currentDay.drinks.length > 0;

@@ -524,7 +524,7 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
     await trip.click('#next-day-btn');
     assert.match(dialogLog.at(-1), /Abreisetag starten\?\nEr wird mit Tag 1 verrechnet/);
-    await expectText('#day-label', 'Abreisetag', trip);
+    await expectText('#day-label', 'Abreise', trip);
     await expectText('#total-amount', '0,00 €', trip);
     assert.equal(await angle(), String(198), 'Ring zeigt Tag 1 (5,50 von 10 = 55 %)');
     await expectText('#limit-info', 'Limit verbleibend: 4,50 €Mit Tag 1 verrechnet: 5,50 € von 10,00 €', trip);
@@ -549,12 +549,15 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     const groups = await trip.locator('#history-groups-container .history-group-label').allTextContents();
     assert.ok(groups.includes('Abreisetag (verrechnet mit Tag 1)'), groups.join('|'));
     assert.ok(groups.includes('Tag 1'), groups.join('|'));
+    // Das Budget in der Tageszusammenfassung rechnet wie der Ring mit Tag 1 (5,50 + 5,50), die Anzahl nur heute.
+    await expectText('#summary-budget-total', '11,00 €', trip);
+    await expectText('#summary-count', '1', trip);
 
     // Neu laden: Abreisetag und Verrechnung bleiben erhalten.
     await trip.reload({ waitUntil: 'domcontentloaded' });
     await trip.waitForSelector('#category-list .drink-card', { state: 'attached' });
     await trip.click('.nav-item[data-screen="tag"]');
-    await expectText('#day-label', 'Abreisetag', trip);
+    await expectText('#day-label', 'Abreise', trip);
     await expectText('#limit-info', 'Limit verbleibend: 0,00 €Mit Tag 1 verrechnet: 11,00 € von 10,00 €', trip);
     assert.equal(await angle(), '396');
     assert.equal(await trip.locator('#next-day-btn').isDisabled(), true);
