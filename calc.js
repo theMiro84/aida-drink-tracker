@@ -132,14 +132,6 @@
         };
     }
 
-    // Alte Einträge nutzten die CSV-Zeilennummer als ID (`csv-0` = erste Zeile).
-    // Die stabilen IDs wurden in genau dieser Reihenfolge vergeben.
-    function migrateDrinkId(id) {
-        const match = /^csv-(\d+)$/.exec(String(id));
-        if (!match) return String(id);
-        return `G${String(Number(match[1]) + 1).padStart(4, '0')}`;
-    }
-
     // Text aus gespeicherten oder importierten Daten: nur echte, nicht leere
     // Zeichenketten (IDs auch als Zahl) zählen, alles andere wird ersetzt.
     // Alle Texte werden getrimmt.
@@ -151,7 +143,7 @@
         const source = dayData || {};
         const drinks = Array.isArray(source.drinks)
             ? source.drinks.filter(Boolean).map((drink) => ({
-                  id: migrateDrinkId(textOr(typeof drink.id === 'number' ? String(drink.id) : drink.id, 'unknown')),
+                  id: textOr(typeof drink.id === 'number' ? String(drink.id) : drink.id, 'unknown'),
                   name: textOr(drink.name, 'Unbekanntes Getränk'),
                   category: textOr(drink.category, 'Sonstiges'),
                   price: parseAmount(drink.price) ?? 0,
@@ -241,7 +233,7 @@
             const price = parseFloat(get('Preis NEU').replace(',', '.'));
 
             return {
-                id: get('ID') || migrateDrinkId(`csv-${index}`),
+                id: get('ID') || `G${String(index + 1).padStart(4, '0')}`,
                 name: get('Name') || 'Unbekannt',
                 category: get('Typ') || 'Sonstiges',
                 price: Number.isFinite(price) ? price : 0,
@@ -418,7 +410,6 @@
         ringProgress,
         goalTotal,
         isLastTravelDay,
-        migrateDrinkId,
         normalizeDay,
         aggregateStats,
         parseDrinksCsv,

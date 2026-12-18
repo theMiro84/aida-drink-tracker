@@ -402,34 +402,12 @@ test('Sicherheit: HTML in einem gescannten Spitznamen wird als Text angezeigt, n
     await goTo('tag');
 });
 
-test('Alte gespeicherte Daten: Zeilennummern-IDs werden übernommen, Favoriten bleiben', async () => {
-    const legacyPage = await openApp({
-        profile: { name: 'Alt', nickname: 'Alt', duration: 9, packagePrice: 240 },
-        archive: [],
-        currentDay: {
-            day: 3,
-            total: 999,
-            drinks: [
-                { id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isNonAlcoholic: true, isAI: true },
-                { id: 'csv-12', name: 'OUZO 12 4 cl', price: 4.9, isAI: false },
-            ],
-        },
-        companions: [],
-    });
-    await expectText('#day-label', 'Tag 3', legacyPage);
-    await expectText('#total-amount', '5,50 €', legacyPage);
-    await expectText('#limit-info', 'Limit verbleibend: 21,17 €Zuzahlung heute: 4,90 €', legacyPage);
-    const favorites = await legacyPage.locator('#fav-grid .fav-name').allTextContents();
-    assert.deepEqual(favorites.map((name) => name.trim()).sort(), ['APPLE CRUMBLE', 'OUZO 12 4 cl']);
-    await legacyPage.context().close();
-});
-
 test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte, die App startet und zeigt die Tabelle', async () => {
     const errorsBefore = pageErrors.length;
     const brokenPage = await openApp({
         profile: { name: 'Kaputt', nickname: 'Kai', duration: -3, packagePrice: 'abc' },
         archive: [null, 'kaputt'],
-        currentDay: { day: 1, drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] },
+        currentDay: { day: 1, drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] },
         companions: [
             null,
             'x',

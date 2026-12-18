@@ -181,12 +181,10 @@ test('Tag normalisieren: berechnet Summen neu und füllt Lücken', () => {
     assert.deepEqual(calc.normalizeDay(null).drinks, []);
 });
 
-test('IDs: alte Zeilennummern-IDs werden auf stabile IDs umgestellt', () => {
-    assert.equal(calc.migrateDrinkId('csv-0'), 'G0001');
-    assert.equal(calc.migrateDrinkId('csv-230'), 'G0231');
-    assert.equal(calc.migrateDrinkId('G0042'), 'G0042');
-    assert.equal(calc.migrateDrinkId('custom'), 'custom');
-    assert.equal(calc.normalizeDay({ drinks: [{ id: 'csv-12', name: 'Alt', price: 1 }] }).drinks[0].id, 'G0013');
+test('IDs: gespeicherte IDs bleiben unverändert (getrimmt), fehlende werden ersetzt', () => {
+    const ids = calc.normalizeDay({ drinks: [{ id: ' G0013 ', price: 1 }, { id: 'custom', price: 1 }, { id: 7, price: 1 }, { price: 1 }] }).drinks.map((d) => d.id);
+    assert.deepEqual(ids, ['G0013', 'custom', '7', 'unknown']);
+    assert.equal(calc.parseDrinksCsv('Name;Preis NEU\nCola;2,5\nFanta;2,5')[1].id, 'G0002');
 });
 
 test('Formatierung: deutsches Dezimalkomma, zwei Nachkommastellen', () => {

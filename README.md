@@ -203,7 +203,7 @@ Abgesichert sind:
 - keine Division durch 0
 - Getränkedaten: Schema, eindeutige IDs, gültige Preise und Kennzeichen
 
-`npm run test:e2e` bedient die App in einem echten Browser (Chromium über Playwright): Getränke buchen, Sondergetränk, Favoriten, Rückgängig, Historie, Tagesabschluss, Dashboard, Profil-Prüfung, Vergleichstabelle, Speichern über einen Neustart und die Übernahme alter gespeicherter Daten. Einmalige Einrichtung: `npm install` und `npx playwright install chromium`. Dazu kommen der Start ohne Netz, das automatische Update auf eine neue Version und das Einlesen des eigenen QR-Codes. Mit `BROWSER=webkit npm run test:e2e` läuft derselbe Test mit der Technik von Safari (einmalig `npx playwright install webkit`). Anfragen an fremde Server lässt der Test nicht zu; Kamera und QR-Scan sind nicht abgedeckt.
+`npm run test:e2e` bedient die App in einem echten Browser (Chromium über Playwright): Getränke buchen, Sondergetränk, Favoriten, Rückgängig, Historie, Tagesabschluss, Dashboard, Profil-Prüfung, Vergleichstabelle und Speichern über einen Neustart. Einmalige Einrichtung: `npm install` und `npx playwright install chromium`. Dazu kommen der Start ohne Netz, das automatische Update auf eine neue Version und das Einlesen des eigenen QR-Codes. Mit `BROWSER=webkit npm run test:e2e` läuft derselbe Test mit der Technik von Safari (einmalig `npx playwright install webkit`). Anfragen an fremde Server lässt der Test nicht zu; Kamera und QR-Scan sind nicht abgedeckt.
 
 `npm run test:all` führt beides aus.
 

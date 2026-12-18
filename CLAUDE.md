@@ -58,7 +58,7 @@ App (Vanilla JS, kein Build-Schritt):
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Zahlen: `parseAmount` (Getränkesummen), `parseWholeNumber`, `parseDuration`,
     `parsePackagePrice` (ganze Zahlen mit Obergrenze)
-  - Daten: `parseDrinksCsv`, `migrateDrinkId`, `normalizeDay`,
+  - Daten: `parseDrinksCsv`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
     eines Mitreisenden), `aggregateStats`
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
@@ -114,7 +114,8 @@ Tests und Werkzeuge:
 - Geld wird kaufmännisch auf Cent gerundet (`DrinkCalc.roundMoney`).
 - Text aus fremden Quellen (QR-Codes, importierte Daten) vor der Ausgabe in
   HTML mit `DrinkCalc.escapeHtml` behandeln.
-- Gespeicherte Daten älterer Versionen müssen weiter ladbar bleiben.
+- Es gibt keine Altdaten (die App war noch auf keiner Reise im Einsatz): Das
+  Speicherformat darf sich ohne Migration ändern, bis die erste Reise läuft.
 
 ## Betrieb
 

@@ -129,11 +129,11 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
     assert.deepEqual(calc.normalizeProfile(null), { name: 'Gast', nickname: 'Gaston', duration: 9, packagePrice: 240 });
 });
 
-test('Import: Sicherungen mit alten Zeilennummern-IDs und fehlenden Feldern bleiben ladbar', () => {
+test('Import: Sicherungen mit fehlenden Feldern bleiben ladbar', () => {
     const data = {
         profile: { name: 'Alt' },
-        archive: [{ drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }, null, 'kaputt'],
-        currentDay: { drinks: [{ id: 'csv-12', price: '4.9' }, null] },
+        archive: [{ drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }, null, 'kaputt'],
+        currentDay: { drinks: [{ id: 'G0013', price: '4.9' }, null] },
     };
     const { ok, state } = calc.parseBackup(fileText({ data }), NOW);
     assert.equal(ok, true);
@@ -223,8 +223,8 @@ test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () 
 test('Beschädigte Speicherdaten: ungültiges Profil fällt auf Standardwerte zurück, Mitreisende bleiben nutzbar', () => {
     const stored = {
         profile: { name: 'Alt', nickname: '', duration: -3, packagePrice: 'abc' },
-        archive: [null, 'kaputt', { day: 1, drinks: [{ id: 'csv-0', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }],
-        currentDay: { drinks: [{ id: 'csv-12', price: '4.9' }] },
+        archive: [null, 'kaputt', { day: 1, drinks: [{ id: 'G0001', name: 'APPLE CRUMBLE', price: 5.5, isAI: true }] }],
+        currentDay: { drinks: [{ id: 'G0013', price: '4.9' }] },
         companions: [null, 'x', 7, {}, { nickname: '  ' }, { nickname: 'Anna', limit: 'abc', spent: '12.5', extra: null }],
     };
     const state = calc.normalizeState(stored, undefined, NOW);
