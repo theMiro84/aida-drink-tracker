@@ -57,7 +57,8 @@ App (Vanilla JS, kein Build-Schritt):
     `goalTotal` (Betrag gegen das Tagesziel, am Abreisetag mit Tag 1 verrechnet),
     `isLastTravelDay` (ab hier beginnt der Abreisetag)
   - Zahlen: `parseAmount` (Getränkesummen), `parseWholeNumber`, `parseDuration`,
-    `parsePackagePrice` (ganze Zahlen mit Obergrenze)
+    `parsePackagePrice`, `parsePackagePriceInput` (Paketpreis mit Cent, liest
+    auch das deutsche Komma)
   - Daten: `parseDrinksCsv`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
     eines Mitreisenden), `aggregateStats`
@@ -106,10 +107,15 @@ Tests und Werkzeuge:
 - Pakete: All Inclusive (CSV-Spalte `AI`) und Fun (Spalte `F`, alkoholfrei).
   Der Rechenkern kann beide; die Auswahl in der Oberfläche fehlt noch.
 - Nie durch 0 teilen: Division nur über `DrinkCalc.safeRatio`. Eingaben der
-  Nutzer sind ganze Zahlen: Reisetage 1 bis 365 (`DrinkCalc.parseDuration`),
-  Paketpreis 1 bis 100.000 € (`DrinkCalc.parsePackagePrice`). Cent haben nur
-  Getränkepreise und -summen (`DrinkCalc.parseAmount`, 0 bis 100.000, keine
-  Hex-/Exponentenschreibweise). Absurd große Zahlen werden abgelehnt.
+  Nutzer: Reisetage sind ganze Zahlen von 1 bis 365 (`DrinkCalc.parseDuration`),
+  der Paketpreis liegt zwischen 1 und 100.000 € mit höchstens zwei Nachkomma-
+  stellen (`DrinkCalc.parsePackagePrice`; eine dritte Stelle wird abgelehnt,
+  nicht gerundet). Getränkepreise und -summen: `DrinkCalc.parseAmount`, 0 bis
+  100.000, keine Hex-/Exponentenschreibweise. Absurd große Zahlen werden
+  abgelehnt.
+- Das Paketpreis-Feld im Profil ist ein Textfeld mit Dezimaltastatur; das
+  deutsche Komma ("244,30") liest `DrinkCalc.parsePackagePriceInput`, nicht der
+  Browser (`type=number` wäre je nach Browser und Systemsprache unsicher).
 - Alle Texte (Namen, Spitznamen, gespeicherte Getränkefelder) werden getrimmt.
 - `data/getraenke.csv` mit einem ungültigen Preis (leer, Text, negativ, über
   100.000 €) wird als Ganzes verweigert: `parseDrinksCsv` wirft `DrinksCsvError`,

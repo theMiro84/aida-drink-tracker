@@ -12,7 +12,7 @@
     const CSV_COLUMNS = ['ID', 'Name', 'Typ', 'Preis NEU', 'Alkoholfrei', 'AI', 'F'];
     const WARNING_THRESHOLD = 0.75;
     // Obergrenzen: größere Werte gelten als Unsinn und werden abgelehnt. Reisetage
-    // und Paketpreis sind ganze Zahlen ab 1; nur Getränkepreise haben Cent.
+    // sind ganze Zahlen ab 1; der Paketpreis darf Cent haben (ab 1 €).
     const MAX_DURATION = 365;
     const MAX_PACKAGE_PRICE = 100000;
     const MAX_AMOUNT = 100000; // Getränkesummen (Bezahltes, Zuzahlung)
@@ -35,6 +35,7 @@
     }
 
     // Ganze Zahl von 1 bis max (Standard: höchster erlaubter Paketpreis); sonst null.
+    // Wird für die Reisetage genutzt.
     function parseWholeNumber(value, max = MAX_PACKAGE_PRICE) {
         const amount = parseAmount(value);
         return Number.isSafeInteger(amount) && amount >= 1 && amount <= max ? amount : null;
@@ -45,9 +46,22 @@
         return parseWholeNumber(value, MAX_DURATION);
     }
 
-    // Paketpreis: ganze Euro von 1 bis 100.000.
+    // Paketpreis: 1 bis 100.000 €, höchstens zwei Nachkommastellen (Cent). Eine
+    // dritte Stelle wird abgelehnt statt gerundet, damit eine Eingabe nie still
+    // verändert wird.
     function parsePackagePrice(value) {
-        return parseWholeNumber(value, MAX_PACKAGE_PRICE);
+        const amount = parseAmount(value);
+        if (amount === null || amount < 1 || amount > MAX_PACKAGE_PRICE) return null;
+        return Math.round(amount * 100) / 100 === amount ? amount : null;
+    }
+
+    // Eingabe im Profilfeld: auf deutschen Tastaturen steht das Komma als
+    // Dezimalzeichen ("244,30"). Genau ein Komma zwischen Ziffern gilt als
+    // Dezimalpunkt; Tausenderpunkte ("1.234,50") und alles Übrige bleiben
+    // unverändert und fallen in parsePackagePrice durch.
+    function parsePackagePriceInput(text) {
+        const trimmed = typeof text === 'string' ? text.trim() : text;
+        return parsePackagePrice(typeof trimmed === 'string' && /^\d+,\d+$/.test(trimmed) ? trimmed.replace(',', '.') : trimmed);
     }
 
     // Kaufmännisch auf Cent runden; verhindert Fließkomma-Reste wie 0.30000000000000004.
@@ -281,7 +295,7 @@
         return typeof value === 'object' && value !== null && !Array.isArray(value);
     }
 
-    // Reisetage (1 bis 365) und Paketpreis (1 bis 100.000 €) sind ganze Zahlen;
+    // Reisetage (1 bis 365, ganze Zahl) und Paketpreis (1 bis 100.000 €, mit Cent);
     // alles andere fällt auf den Standardwert zurück. Namen werden getrimmt.
     function normalizeProfile(profile, defaults = PROFILE_DEFAULTS) {
         const source = isPlainObject(profile) ? profile : {};
@@ -307,8 +321,8 @@
     }
 
     // Liest den Inhalt eines gescannten QR-Codes: [Spitzname, Limit, Paket-Gesamt,
-    // Zuzahlung]. Verlangt werden ein Name (getrimmt), das Limit als ganzer
-    // Paketpreis (parsePackagePrice) und die Getränkesummen laut parseAmount (auch
+    // Zuzahlung]. Verlangt werden ein Name (getrimmt), das Limit als
+    // Paketpreis (parsePackagePrice, auch mit Cent) und die Getränkesummen laut parseAmount (auch
     // als Text, z. B. "240"); alles andere ergibt null, damit keine Nicht-Zahlen
     // in der Vergleichstabelle landen.
     function parseCompanionPayload(text, now = new Date().toISOString()) {
@@ -416,6 +430,7 @@
         parseWholeNumber,
         parseDuration,
         parsePackagePrice,
+        parsePackagePriceInput,
         normalizeProfile,
         normalizeState,
         parseCompanionPayload,

@@ -183,32 +183,49 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
     await page.click('#profile-open-btn');
     await page.waitForSelector('#view-profile:not(.hidden)');
 
-    // Beide Felder öffnen auf dem Handy den Ziffernblock und erlauben nur ganze Zahlen ab 1.
-    for (const id of ['prof-duration', 'prof-price']) {
-        const attributes = await page.locator(`#${id}`).evaluate((input) => ({
+    // Reisetage: Ziffernblock, ganze Zahlen. Paketpreis: Textfeld mit Dezimaltastatur, damit das
+    // deutsche Komma unabhängig von Browser und Systemsprache ankommt (type=number täte das nicht überall).
+    const attributesOf = (id) =>
+        page.locator(`#${id}`).evaluate((input) => ({
             type: input.type,
             inputmode: input.getAttribute('inputmode'),
             min: input.getAttribute('min'),
             max: input.getAttribute('max'),
             step: input.getAttribute('step'),
         }));
-        const max = id === 'prof-duration' ? '365' : '100000';
-        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', max, step: '1' }, id);
-    }
+    assert.deepEqual(await attributesOf('prof-duration'), { type: 'number', inputmode: 'numeric', min: '1', max: '365', step: '1' });
+    assert.deepEqual(await attributesOf('prof-price'), { type: 'text', inputmode: 'decimal', min: null, max: null, step: null });
     assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.555'], ['9', '1.234,50'], ['9', '240,555'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
         dialogs.length = 0;
         await page.fill('#prof-nickname', '  Zed  ');
         await page.fill('#prof-duration', duration);
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
         assert.equal(await page.evaluate(() => state.profile.nickname), 'Gaston', 'Spitzname wird bei ungültigen Zahlen nicht übernommen');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen ganzen Paketpreis (1 bis 100.000 €) angeben.'], `${duration} Tage / ${price} €`);
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen Paketpreis (1 bis 100.000 €, höchstens 2 Nachkommastellen) angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');
     }
+});
+
+test('Profil: Paketpreis mit deutschem Komma (244,30 €) wird erkannt und umgesetzt', async () => {
+    dialogs.length = 0;
+    await page.fill('#prof-duration', '7');
+    // Tasten einzeln tippen wie auf der Tastatur (das Komma ist eine eigene Taste), nicht den Wert setzen.
+    await page.fill('#prof-price', '');
+    await page.locator('#prof-price').pressSequentially('244,30');
+    await page.click('#save-profile-btn');
+    assert.deepEqual(dialogs, ['Profil aktualisiert!']);
+    assert.equal((await savedState()).profile.packagePrice, 244.3);
+    await goTo('tag');
+    await expectText('#limit-info', 'Limit verbleibend: 34,90 €');
+    // Im Profil steht der Preis wieder in deutscher Schreibweise.
+    await page.click('#profile-open-btn');
+    await page.waitForSelector('#view-profile:not(.hidden)');
+    assert.equal(await page.inputValue('#prof-price'), '244,30');
 });
 
 test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async () => {
@@ -240,10 +257,10 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ungültige Limits abgele
         processScannedCompanion(JSON.stringify(['Dora', 'abc', 1, 0])),
         processScannedCompanion(JSON.stringify(['Dora', 240, null, 0])),
         processScannedCompanion(JSON.stringify(['', 240, 1, 0])),
-        // Das Limit ist ein ganzer Paketpreis von 1 bis 100.000 €.
+        // Das Limit ist ein Paketpreis von 1 bis 100.000 € mit höchstens zwei Nachkommastellen.
         processScannedCompanion(JSON.stringify(['Dora', 0, 1, 0])),
         processScannedCompanion(JSON.stringify(['Dora', 100001, 1, 0])),
-        processScannedCompanion(JSON.stringify(['Dora', 240.5, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240.555, 1, 0])),
     ]);
     assert.deepEqual(accepted, [true, true, true, false, false, false, false, false, false, false]);
     // Wer erneut gescannt wird, aktualisiert seine Zeile, statt doppelt aufzutauchen.

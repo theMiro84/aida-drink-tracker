@@ -111,9 +111,10 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
         [{ duration: -3, packagePrice: -1 }, 9, 240],
         [{ duration: 2.5, packagePrice: 'abc' }, 9, 240],
         [{ duration: '7', packagePrice: '199' }, 7, 199],
-        // Nur ganze Zahlen: Cent-Preise und Werte über den Obergrenzen (365 Tage, 100.000 €) gelten als ungültig.
-        [{ duration: 9, packagePrice: 199.9 }, 9, 240],
-        [{ duration: 9, packagePrice: '239.49' }, 9, 240],
+        // Paketpreis mit Cent ist gültig, eine dritte Nachkommastelle und Werte über den Obergrenzen (365 Tage, 100.000 €) nicht.
+        [{ duration: 9, packagePrice: 199.9 }, 9, 199.9],
+        [{ duration: 9, packagePrice: '239.49' }, 9, 239.49],
+        [{ duration: 9, packagePrice: 239.499 }, 9, 240],
         [{ duration: 365, packagePrice: 100000 }, 365, 100000],
         [{ duration: 366, packagePrice: 100001 }, 9, 240],
         [{ duration: 1e9, packagePrice: 1e300 }, 9, 240],
@@ -260,7 +261,7 @@ test('Gespeicherte und importierte Mitreisende: Beträge nur in Dezimalschreibwe
     assert.deepEqual(state.companions.map(({ limit, spent, extra }) => [limit, spent, extra]), [
         [0, 0, 0],
         [240, 12.5, 0],
-        [0, 0, 1],
+        [99.5, 0, 1],
     ]);
     assert.ok(state.companions.every((entry) => !Object.is(entry.extra, -0)));
     assert.equal(calc.parseAmount(-0) === 0 && !Object.is(calc.parseAmount(-0), -0), true);

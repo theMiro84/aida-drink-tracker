@@ -25,19 +25,21 @@ function renderProfile() {
     document.getElementById('prof-name').value = state.profile.name;
     document.getElementById('prof-nickname').value = state.profile.nickname;
     document.getElementById('prof-duration').value = state.profile.duration;
-    document.getElementById('prof-price').value = state.profile.packagePrice;
+    // Deutsche Schreibweise: Komma, bei Cent immer zwei Stellen ("244,30").
+    const price = state.profile.packagePrice;
+    document.getElementById('prof-price').value = (Number.isInteger(price) ? String(price) : price.toFixed(2)).replace('.', ',');
 }
 
 function saveProfileData() {
     const duration = DrinkCalc.parseDuration(document.getElementById('prof-duration').value);
-    const packagePrice = DrinkCalc.parsePackagePrice(document.getElementById('prof-price').value);
+    const packagePrice = DrinkCalc.parsePackagePriceInput(document.getElementById('prof-price').value);
 
     // Ohne gültige Reisetage und gültigen Paketpreis lässt sich kein Tagesziel berechnen;
     // dann bleibt das gespeicherte Profil vollständig unverändert.
     if (duration === null || packagePrice === null) {
         alert(
-            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen ganzen Paketpreis ` +
-                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €) angeben.`
+            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen Paketpreis ` +
+                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €, höchstens 2 Nachkommastellen) angeben.`
         );
         return;
     }
@@ -124,7 +126,7 @@ function loadState() {
             const parsedData = JSON.parse(savedData);
 
             // Beschädigte oder alte Daten bringt der Rechenkern in die aktuelle Form
-            // (Reisetage ganzzahlig ab 1, Mitreisende gültig, alte IDs migriert).
+            // (Reisetage ganzzahlig ab 1, Paketpreis gültig, Mitreisende gültig).
             Object.assign(state, DrinkCalc.normalizeState(parsedData));
         } else {
             state.currentDay = createNewDay(1);
