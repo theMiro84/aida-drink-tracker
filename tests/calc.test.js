@@ -156,6 +156,23 @@ test('Statistik pro Getränk: Anzahl und Ausgaben je ID', () => {
     assert.deepEqual(stats.grandTotal + stats.grandTotalExtra, 3.3);
 });
 
+test('Statistik pro Getränk: isExtra markiert Getränke außerhalb des Pakets', () => {
+    const inPackage = drink(3, { id: 'G0001', name: 'A' });
+    const extra = drink(5, { id: 'G0002', name: 'B', isAI: false });
+    const onlyAI = drink(4, { id: 'G0003', name: 'C', isAI: true, isF: false });
+    const days = [{ drinks: [inPackage, extra, onlyAI] }];
+
+    const allInclusive = calc.aggregateStats(days).byDrink;
+    assert.equal(allInclusive.G0001.isExtra, false);
+    assert.equal(allInclusive.G0002.isExtra, true);
+    assert.equal(allInclusive.G0003.isExtra, false);
+
+    // Fun-Paket: Nur Getränke mit isF zählen zum Paket.
+    const fun = calc.aggregateStats([{ drinks: [drink(3, { id: 'G0001', isF: true }), onlyAI] }], calc.PACKAGE_TYPES.FUN).byDrink;
+    assert.equal(fun.G0001.isExtra, false);
+    assert.equal(fun.G0003.isExtra, true);
+});
+
 test('Tag normalisieren: berechnet Summen neu und füllt Lücken', () => {
     const day = calc.normalizeDay(
         { day: '2', total: 999, drinks: [{ id: 'G0005', name: 'X', price: '5.5', isAI: true }, { price: 4 }, null] },

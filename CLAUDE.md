@@ -42,7 +42,8 @@ App (Vanilla JS, kein Build-Schritt):
   - Aktionen: `addDrink`, `undoLastDrink`, `startNewDay`, `resetApp`
   - Anzeige: `switchScreen`, `updateUI`, `initSearch`, `renderDrinkList`,
     `renderFavorites`, `renderOverview`, `renderHistory` (Filter:
-    `initHistoryFilters`), Fortschrittsring (`setRingAngle`, Tween auf `--a`)
+    `initHistoryFilters`), Fortschrittsring (`setRingAngle`, Tween auf `--a`),
+    Kennzeichen Zuzahlung in allen Ansichten (`isExtraDrink`, `extraLabelHtml`)
   - Mitreisende per QR: `getSocialPayload`, `processScannedCompanion`,
     `renderSocialTable`, Modal und Scanner (`openSyncModal`, `renderMyQRCode`,
     `startScanner`, `onScanSuccess`)
@@ -60,7 +61,7 @@ App (Vanilla JS, kein Build-Schritt):
     `parsePackagePrice` (ganze Zahlen mit Obergrenze)
   - Daten: `parseDrinksCsv`, `normalizeDay`,
     `normalizeState` (auch für `loadState`), `parseCompanionPayload` (QR-Inhalt
-    eines Mitreisenden), `aggregateStats`
+    eines Mitreisenden), `aggregateStats` (je Getränk auch `isExtra`)
   - Datensicherung: `createBackup`, `parseBackup`, `backupSummary`,
     `backupFileName` (Format `drink-tracker-backup`, `BACKUP_VERSION`)
 - `sw.js`: Service Worker für Offline-Betrieb und automatische Updates. Jede

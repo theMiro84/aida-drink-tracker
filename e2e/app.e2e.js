@@ -133,6 +133,11 @@ test('Sondergetränk buchen: Tagessumme bleibt, Zuzahlung wird ausgewiesen', asy
 test('Favoriten: gebuchte Getränke erscheinen als Kacheln und lassen sich erneut buchen', async () => {
     await page.waitForSelector('.favorites-section:not(.hidden)');
     assert.equal(await page.locator('#fav-grid .fav-card').count(), 2);
+    // Zuzahlung: nur das Sondergetränk trägt Balken und Münze.
+    assert.equal(await page.locator('#fav-grid .fav-card.is-extra').count(), 1);
+    assert.match(await page.locator('#fav-grid .fav-card.is-extra').textContent(), /OUZO 12 4 cl/);
+    assert.equal(await page.locator('#fav-grid .fav-card.is-extra .fav-coin[aria-label="Zuzahlung"]').count(), 1);
+    assert.equal(await page.locator('#fav-grid .fav-card:not(.is-extra) .fav-coin').count(), 0);
     await page.locator('#fav-grid .fav-card', { hasText: 'APPLE CRUMBLE' }).click();
     await expectText('#total-amount', '11,00 €');
     await expectText('#limit-info', 'Limit verbleibend: 15,67 €Zuzahlung heute: 4,90 €');
@@ -151,10 +156,36 @@ test('Historie: zeigt Buchungen, Kennzeichen Zuzahlung und Tageszusammenfassung'
     await expectText('#summary-budget-total', '5,50 €');
     const entries = page.locator('#history-groups-container .drink-card');
     assert.equal(await entries.count(), 2);
-    assert.equal(await entries.filter({ hasText: '(Zuzahlung)' }).count(), 1);
-    assert.match(await entries.filter({ hasText: '(Zuzahlung)' }).textContent(), /OUZO 12 4 cl/);
+    assert.equal(await entries.locator('.extra-label').count(), 1);
+    assert.equal(await page.locator('#history-groups-container .drink-card.is-extra').count(), 1);
+    assert.match(await page.locator('#history-groups-container .drink-card.is-extra').textContent(), /OUZO 12 4 cl/);
     const width = await page.locator('#summary-budget-fill').evaluate((el) => parseFloat(el.style.width));
     assert.ok(Math.abs(width - (5.5 / 26.67) * 100) < 0.01, `Balkenbreite ${width}`);
+});
+
+test('Zuzahlung: Liste A–Z und Übersicht kennzeichnen Sondergetränke wie Favoriten und Historie', async () => {
+    // Liste A–Z (Tag-Reiter)
+    await goTo('tag');
+    const listExtra = page.locator('#category-list .drink-card.is-extra');
+    assert.ok((await listExtra.count()) > 0);
+    assert.equal(await listExtra.first().locator('.extra-label').count(), 1);
+    assert.equal(await page.locator('#category-list .drink-card:not(.is-extra) .extra-label').count(), 0);
+    // Das Kennzeichen steht nicht im Namen: Die Suche findet weder den Icon-Namen „toll" noch das Wort „Zuzahlung".
+    for (const term of ['toll', 'zuzahlung']) {
+        await page.fill('#drink-search', term);
+        assert.equal(await page.locator('#category-list .drink-card:not([hidden])').count(), 0, term);
+    }
+    await page.click('#clear-search');
+
+    // Übersicht: Meistgetrunken
+    await goTo('dashboard');
+    const cards = page.locator('#top-drinks-list .drink-card');
+    assert.equal(await cards.count(), 2);
+    assert.equal(await page.locator('#top-drinks-list .drink-card.is-extra').count(), 1);
+    assert.match(await page.locator('#top-drinks-list .drink-card.is-extra').textContent(), /OUZO 12 4 cl/);
+    assert.equal(await page.locator('#top-drinks-list .drink-card.is-extra .extra-label').count(), 1);
+    assert.equal(await page.locator('#top-drinks-list .drink-card:not(.is-extra) .extra-label').count(), 0);
+    await goTo('tag');
 });
 
 test('Tag abschließen: neuer leerer Tag, Dashboard zeigt die Gesamtbeträge', async () => {

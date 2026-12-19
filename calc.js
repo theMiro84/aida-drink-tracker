@@ -201,6 +201,8 @@
                         id: drink.id,
                         latestName: drink.name,
                         category: drink.category,
+                        // Zuzahlung: Das Getränk gehört nicht zum Paket.
+                        isExtra: !isIncluded(drink, packageType),
                         count: 0,
                         totalSpent: 0,
                     };

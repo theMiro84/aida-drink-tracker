@@ -341,6 +341,17 @@ function setRingAngle(el, status, target, fromZero) {
     ring.frame = requestAnimationFrame(step);
 }
 
+// Zuzahlung: Getränk außerhalb des Pakets (eine Regel für alle Ansichten).
+function isExtraDrink(drink) {
+    return !DrinkCalc.isIncluded(drink);
+}
+
+// Kennzeichen Zuzahlung in Listen: Münze und Wort, bewusst außerhalb des
+// Getränkenamens (die Suche liest nur `.drink-card-name`).
+function extraLabelHtml() {
+    return '<span class="extra-label"><span class="material-symbols-outlined" aria-hidden="true">toll</span>Zuzahlung</span>';
+}
+
 function renderOverview(replay = false) {
     const stats = getAggregatedStats();
 
@@ -381,7 +392,7 @@ function renderOverview(replay = false) {
 
     topDrinks.forEach((drink) => {
         const item = document.createElement('div');
-        item.className = 'drink-card';
+        item.className = drink.isExtra ? 'drink-card is-extra' : 'drink-card';
         const iconName = getMaterialIcon(drink.category || '');
 
         item.innerHTML = `
@@ -392,6 +403,7 @@ function renderOverview(replay = false) {
             <div class="drink-card-info">
                 <span class="drink-card-name">${DrinkCalc.escapeHtml(drink.latestName)}</span>
                 <span class="drink-card-sub">${drink.count}x bestellt</span>
+                ${drink.isExtra ? extraLabelHtml() : ''}
             </div>
         </div>
         <span class="drink-card-value">${formatCurrency(drink.totalSpent)}</span>
@@ -435,13 +447,16 @@ function renderFavorites() {
     section.classList.remove('hidden');
     favorites.forEach((drink) => {
         const btn = document.createElement('button');
-        btn.className = 'fav-card';
+        const isExtra = isExtraDrink(drink);
+        btn.className = isExtra ? 'fav-card is-extra' : 'fav-card';
 
-        const extraSymbol = !drink.isAI ? '<span class="fav-extra">*</span>' : '';
+        const extraCoin = isExtra
+            ? '<span class="material-symbols-outlined fav-coin" role="img" aria-label="Zuzahlung">toll</span>'
+            : '';
 
         btn.innerHTML = `
             <span class="fav-name">${DrinkCalc.escapeHtml(drink.name)}</span>
-            <span class="fav-price">${formatCurrency(drink.price)}${extraSymbol}</span>
+            <span class="fav-price">${formatCurrency(drink.price)}${extraCoin}</span>
         `;
 
         btn.addEventListener('click', (e) => {
@@ -491,14 +506,14 @@ function renderDrinkList(drinksToRender = drinksData) {
 
     sortedDrinks.forEach((drink) => {
         const drinkDiv = document.createElement('div');
-        drinkDiv.className = 'drink-card';
-
-        const extraBadge = !drink.isAI ? '<span class="label-xs text-outline">(Zuzahlung)</span>' : '';
+        const isExtra = isExtraDrink(drink);
+        drinkDiv.className = isExtra ? 'drink-card is-extra' : 'drink-card';
 
         drinkDiv.innerHTML = `
             <div class="drink-card-main">
               <div class="drink-card-info">
-                <span class="drink-card-name">${DrinkCalc.escapeHtml(drink.name)} ${extraBadge}</span>
+                <span class="drink-card-name">${DrinkCalc.escapeHtml(drink.name)}</span>
+                ${isExtra ? extraLabelHtml() : ''}
               </div>
             </div>
             <span class="drink-card-value">${formatCurrency(drink.price)}</span>
@@ -608,9 +623,9 @@ function renderHistory() {
             const time = new Date(entry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
             const card = document.createElement('div');
-            card.className = 'drink-card';
+            const isExtra = isExtraDrink(entry);
+            card.className = isExtra ? 'drink-card is-extra' : 'drink-card';
             const iconName = getMaterialIcon(entry.category);
-            const extraBadge = !entry.isAI ? '<span class="label-xs text-outline">(Zuzahlung)</span>' : '';
 
             card.innerHTML = `
                 <div class="drink-card-main">
@@ -618,8 +633,9 @@ function renderHistory() {
                         <span class="material-symbols-outlined">${iconName}</span>
                     </div>
                     <div class="drink-card-info">
-                        <span class="drink-card-name">${DrinkCalc.escapeHtml(entry.name)} ${extraBadge}</span>
+                        <span class="drink-card-name">${DrinkCalc.escapeHtml(entry.name)}</span>
                         <span class="drink-card-sub">${time} Uhr</span>
+                        ${isExtra ? extraLabelHtml() : ''}
                     </div>
                 </div>
                 <span class="drink-card-value">${formatCurrency(entry.price)}</span>

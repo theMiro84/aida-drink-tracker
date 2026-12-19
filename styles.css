@@ -23,6 +23,8 @@
     --color-error: #ba1a1a;
     --color-warning: #e08c00; /* = tertiary-container */
     --color-safe: #004e8b; /* = primary-container */
+    --extra: #e08c00; /* Zuzahlung: Balken und Münze (= --color-warning) */
+    --extra-text: #b45309; /* Zuzahlung: Schrift, kontrastreicher */
 
     /* Ring-Verlauf je Status: dunkler Anfang, heller Kopf */
     --ring-safe-dark: #003866;
@@ -601,14 +603,23 @@ main {
 }
 
 .fav-price {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
     font-weight: 700;
     font-size: 0.8rem;
     color: var(--primary);
 }
 
-.fav-extra {
-    margin-left: 4px;
-    color: var(--outline);
+/* Zuzahlung: Balken links (folgt dem Kachelradius) und Münze am Preis. */
+.fav-card.is-extra {
+    box-shadow: inset 3px 0 0 var(--extra);
+}
+
+.fav-coin {
+    font-size: 1.05rem;
+    color: var(--extra);
+    font-variation-settings: 'FILL' 1;
 }
 
 .action-grid {
@@ -927,6 +938,30 @@ body.is-searching .search-section {
     text-align: right;
     white-space: nowrap;
     flex-shrink: 0;
+}
+
+/* Zuzahlung in Listen (A–Z, Übersicht, Historie): Balken links, Münze und Wort. */
+.drink-card.is-extra {
+    box-shadow: inset 3px 0 0 var(--extra);
+}
+
+.extra-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    width: fit-content;
+    font-family: var(--font-body);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--extra-text);
+}
+
+.extra-label .material-symbols-outlined {
+    font-size: 1rem;
+    color: var(--extra);
+    font-variation-settings: 'FILL' 1;
 }
 
 /* Getränk mit Zuzahlung suchbar ausblenden (Suche nutzt [hidden]). */

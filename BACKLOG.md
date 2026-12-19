@@ -37,3 +37,6 @@ Status: vorgemerkt (nicht umsetzen).
 - Scanner-Fenster (Social Sync): Stopp-Button bleibt sichtbar (sticky) und ist
   im aktiven Scan rot. Auf dem iPhone bleibt das Kamerabild hoch (Safari
   ignoriert 4:3); der Button überlappt den Bildrand, vom Nutzer so akzeptiert.
+- Zuzahlung einheitlich gekennzeichnet: orange Münze (`toll`) und 3-px-Balken
+  links in Favoriten, Liste A–Z, Übersicht und Historie; in Listen zusätzlich
+  das orange Wort „Zuzahlung". Ersetzt Stern und „(Zuzahlung)" im Namen.
