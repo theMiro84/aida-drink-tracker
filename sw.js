@@ -5,7 +5,7 @@
 //
 // VERSION ist ein Fingerabdruck über die Dateien in PRECACHE und wird mit
 // `npm run sw:version` aktualisiert. `npm test` schlägt fehl, wenn er veraltet ist.
-const VERSION = 'b2d879e79d24';
+const VERSION = 'b08875d5cab6';
 const CACHE_PREFIX = 'drink-tracker-';
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
 const PRECACHE = [

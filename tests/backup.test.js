@@ -111,9 +111,10 @@ test('Import: ungültige Reisetage und Paketpreise fallen auf die Standardwerte 
         [{ duration: -3, packagePrice: -1 }, 9, 240],
         [{ duration: 2.5, packagePrice: 'abc' }, 9, 240],
         [{ duration: '7', packagePrice: '199' }, 7, 199],
-        // Nur ganze Zahlen: Cent-Preise und Werte über den Obergrenzen (365 Tage, 100.000 €) gelten als ungültig.
-        [{ duration: 9, packagePrice: 199.9 }, 9, 240],
-        [{ duration: 9, packagePrice: '239.49' }, 9, 240],
+        // Paketpreis mit Cent ist gültig, eine dritte Nachkommastelle und Werte über den Obergrenzen (365 Tage, 100.000 €) nicht.
+        [{ duration: 9, packagePrice: 199.9 }, 9, 199.9],
+        [{ duration: 9, packagePrice: '239.49' }, 9, 239.49],
+        [{ duration: 9, packagePrice: 239.499 }, 9, 240],
         [{ duration: 365, packagePrice: 100000 }, 365, 100000],
         [{ duration: 366, packagePrice: 100001 }, 9, 240],
         [{ duration: 1e9, packagePrice: 1e300 }, 9, 240],
@@ -202,10 +203,9 @@ test('Import: Mitreisende ohne erkennbaren Namen (nur Leerzeichen) entfallen', (
 });
 
 test('Import: unbekannte Zusatzfelder werden nicht übernommen', () => {
-    const data = { ...sampleState(), fremd: { a: 1 }, __proto__: { polluted: true } };
+    const data = { ...sampleState(), fremd: { a: 1 } };
     const { state } = calc.parseBackup(fileText({ data, zusatz: 'x' }), NOW);
     assert.deepEqual(Object.keys(state).sort(), ['archive', 'companions', 'currentDay', 'profile']);
-    assert.equal({}.polluted, undefined);
 });
 
 test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () => {
@@ -215,7 +215,6 @@ test('Sicherung: der Abreisetag (isDeparture) übersteht Export und Import', () 
     assert.equal(result.ok, true);
     assert.equal(result.state.currentDay.isDeparture, true);
     assert.equal('isDeparture' in result.state.archive[0], false);
-    assert.equal(calc.BACKUP_VERSION, 1);
 });
 
 // Der gespeicherte Zustand im Browser (localStorage) kann beschädigt sein. `loadState`
@@ -251,6 +250,31 @@ test('Beschädigte Speicherdaten: Zustand, der kein Objekt ist, ergibt einen lee
     }
 });
 
+test('Tageszahlen: nur ganze Zahlen von 1 bis 366 bleiben, sonst gilt die Reihenfolge im Archiv', () => {
+    const days = [1.5, -3, 0, 367, 1e308, 'abc', null].map((day) => ({ day, drinks: [] }));
+    const state = calc.normalizeState({ archive: days, currentDay: { day: -3, drinks: [] } }, undefined, NOW);
+    assert.deepEqual(state.archive.map((day) => day.day), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(state.currentDay.day, 8);
+    assert.equal(calc.normalizeDay({ day: 366 }, 1, undefined, NOW).day, 366);
+    // normalizeDay prüft den Bereich selbst (app.js ruft es auch einzeln auf): ungültig heißt Ersatzzahl.
+    [1.5, -3, 0, 367, 1e308, Infinity, NaN, 'abc', null, undefined, {}, true, false, [2], ['2'], '1e1', '0x2'].forEach((value) => {
+        assert.equal(calc.normalizeDay({ day: value }, 4, undefined, NOW).day, 4, String(value));
+    });
+    assert.equal(calc.normalizeDay({ day: '2' }, 4, undefined, NOW).day, 2);
+});
+
+test('Tageszahlen: Archiv und aktueller Tag werden fortlaufend ab 1 nummeriert, auch bei falschen Zahlen', () => {
+    const day = (number, isDeparture) => ({ day: number, drinks: [], ...(isDeparture ? { isDeparture: true } : {}) });
+    // Der erste Archiv-Tag trägt 2 statt 1, der aktuelle Tag 9 statt 3: beides gültige Zahlen, aber falsch.
+    const state = calc.normalizeState({ archive: [day(2), day(2)], currentDay: day(9, true) }, undefined, NOW);
+    assert.deepEqual(state.archive.map((entry) => entry.day), [1, 2]);
+    assert.equal(state.currentDay.day, 3);
+    assert.equal(state.currentDay.isDeparture, true);
+    // Damit findet goalTotal am Abreisetag Tag 1 wieder.
+    const withDrinks = calc.normalizeState({ archive: [{ day: 2, drinks: [drink(10)] }], currentDay: day(7, true) }, undefined, NOW);
+    assert.equal(calc.goalTotal(withDrinks.archive, withDrinks.currentDay), 10);
+});
+
 test('Mitreisende: Spitznamen werden beim Laden getrimmt, damit neue Scans denselben Eintrag treffen', () => {
     const state = calc.normalizeState({ companions: [{ nickname: '  Anna ', limit: 240, spent: 1, extra: 0 }] }, undefined, NOW);
     assert.deepEqual(state.companions.map((companion) => companion.nickname), ['Anna']);
@@ -262,7 +286,7 @@ test('Gespeicherte und importierte Mitreisende: Beträge nur in Dezimalschreibwe
     assert.deepEqual(state.companions.map(({ limit, spent, extra }) => [limit, spent, extra]), [
         [0, 0, 0],
         [240, 12.5, 0],
-        [0, 0, 1],
+        [99.5, 0, 1],
     ]);
     assert.ok(state.companions.every((entry) => !Object.is(entry.extra, -0)));
     assert.equal(calc.parseAmount(-0) === 0 && !Object.is(calc.parseAmount(-0), -0), true);

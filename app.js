@@ -25,19 +25,20 @@ function renderProfile() {
     document.getElementById('prof-name').value = state.profile.name;
     document.getElementById('prof-nickname').value = state.profile.nickname;
     document.getElementById('prof-duration').value = state.profile.duration;
-    document.getElementById('prof-price').value = state.profile.packagePrice;
+    // Deutsche Schreibweise: Komma, bei Cent immer zwei Stellen ("244,30").
+    document.getElementById('prof-price').value = DrinkCalc.formatPackagePriceInput(state.profile.packagePrice);
 }
 
 function saveProfileData() {
     const duration = DrinkCalc.parseDuration(document.getElementById('prof-duration').value);
-    const packagePrice = DrinkCalc.parsePackagePrice(document.getElementById('prof-price').value);
+    const packagePrice = DrinkCalc.parsePackagePriceInput(document.getElementById('prof-price').value);
 
     // Ohne gültige Reisetage und gültigen Paketpreis lässt sich kein Tagesziel berechnen;
     // dann bleibt das gespeicherte Profil vollständig unverändert.
     if (duration === null || packagePrice === null) {
         alert(
-            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen ganzen Paketpreis ` +
-                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €) angeben.`
+            `Bitte ganze Reisetage (1 bis ${DrinkCalc.MAX_DURATION}) und einen Paketpreis ` +
+                `(1 bis ${DrinkCalc.MAX_PACKAGE_PRICE.toLocaleString('de-DE')} €, höchstens 2 Nachkommastellen, Komma für Cent, ohne Tausenderpunkt) angeben.`
         );
         return;
     }
@@ -106,7 +107,7 @@ function calculateTotalExtra(drinks) {
 }
 
 function createNewDay(dayNumber) {
-    return normalizeDay({ day: dayNumber });
+    return normalizeDay({ day: dayNumber }, dayNumber);
 }
 
 // --- 2. AGGREGATION FÜR SPÄTERE AUSWERTUNGEN ---
@@ -124,7 +125,7 @@ function loadState() {
             const parsedData = JSON.parse(savedData);
 
             // Beschädigte oder alte Daten bringt der Rechenkern in die aktuelle Form
-            // (Reisetage ganzzahlig ab 1, Mitreisende gültig, alte IDs migriert).
+            // (Reisetage ganzzahlig ab 1, Paketpreis gültig, Mitreisende gültig).
             Object.assign(state, DrinkCalc.normalizeState(parsedData));
         } else {
             state.currentDay = createNewDay(1);
@@ -148,12 +149,12 @@ function saveState() {
 // --- 4. AKTIONEN ---
 
 function addDrink(drink) {
-    if (!drink || !drink.name) return;
+    if (!drink || !String(drink.name ?? '').trim()) return;
 
     state.currentDay.drinks.push({
-        id: String(drink.id || 'custom'),
-        name: String(drink.name),
-        category: String(drink.category || 'Sonstiges'),
+        id: String(drink.id || 'custom').trim() || 'custom',
+        name: String(drink.name).trim(),
+        category: String(drink.category || 'Sonstiges').trim() || 'Sonstiges',
         price: DrinkCalc.parseAmount(drink.price) ?? 0,
         isNonAlcoholic: drink.isNonAlcoholic === true,
         isAI: drink.isAI === true,
@@ -215,7 +216,10 @@ function startNewDay() {
     if (confirm(message)) {
         state.archive.push(JSON.parse(JSON.stringify(state.currentDay)));
 
-        state.currentDay = normalizeDay({ day: state.currentDay.day + 1, ...(departure ? { isDeparture: true } : {}) });
+        // Die Nummer des neuen Tages auch als Ersatzwert angeben: normalizeDay lässt nur 1 bis 366 gelten,
+        // ein Tag 367 würde sonst zu Tag 1.
+        const nextDay = state.currentDay.day + 1;
+        state.currentDay = normalizeDay({ day: nextDay, ...(departure ? { isDeparture: true } : {}) }, nextDay);
 
         saveState();
         updateUI();
@@ -920,8 +924,8 @@ function updateUI() {
     renderDayRing();
 
     if (elements.nextDayBtn) {
-        const label = elements.nextDayBtn.firstChild;
-        if (label && label.nodeType === Node.TEXT_NODE) label.textContent = isLastTravelDay() ? 'Abreisetag starten\n' : 'Nächster Tag\n';
+        const label = document.getElementById('next-day-label');
+        if (label) label.textContent = isLastTravelDay() ? 'Abreisetag starten' : 'Nächster Tag';
         elements.nextDayBtn.disabled = state.currentDay.isDeparture === true;
     }
 

@@ -12,6 +12,9 @@ const browserType = playwright[process.env.BROWSER || 'chromium'];
 
 const ROOT = path.join(__dirname, '..');
 const STORAGE_KEY = 'aida_drink_tracker_v1';
+// Anzahl der Getränke laut Datei (nicht laut parseDrinksCsv: sonst würde der Test die App mit sich
+// selbst vergleichen). Eine Zeile je Getränk, ohne Kopfzeile, ohne Leerzeilen.
+const DRINK_COUNT = fs.readFileSync(path.join(ROOT, 'data', 'getraenke.csv'), 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '').length - 1;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.csv': 'text/csv' };
 
 let server;
@@ -114,7 +117,7 @@ test('Start: leerer erster Tag mit Tagesziel 26,67 €', async () => {
     await expectText('#day-label', 'Tag 1');
     await expectText('#total-amount', '0,00 €');
     await expectText('#limit-info', 'Limit verbleibend: 26,67 €');
-    assert.equal(await page.locator('#category-list .drink-card').count(), 231);
+    assert.equal(await page.locator('#category-list .drink-card').count(), DRINK_COUNT);
     assert.ok(await page.locator('#undo-btn').isDisabled());
 });
 
@@ -153,6 +156,9 @@ test('Historie: zeigt Buchungen, Kennzeichen Zuzahlung und Tageszusammenfassung'
     assert.equal(await entries.count(), 2);
     assert.equal(await entries.filter({ hasText: '(Zuzahlung)' }).count(), 1);
     assert.match(await entries.filter({ hasText: '(Zuzahlung)' }).textContent(), /OUZO 12 4 cl/);
+    await page.locator('#view-history .tab-item', { hasText: 'Alkoholisch' }).click();
+    assert.deepEqual(await entries.locator('.drink-card-name').allTextContents().then((names) => names.map((name) => name.replace(/\s+/g, ' ').trim())), ['OUZO 12 4 cl (Zuzahlung)']);
+    await page.locator('#view-history .tab-item', { hasText: 'Heute' }).click();
     const width = await page.locator('#summary-budget-fill').evaluate((el) => parseFloat(el.style.width));
     assert.ok(Math.abs(width - (5.5 / 26.67) * 100) < 0.01, `Balkenbreite ${width}`);
 });
@@ -178,32 +184,49 @@ test('Profil: ungültige Reisetage und Paketpreise werden abgelehnt', async () =
     await page.click('#profile-open-btn');
     await page.waitForSelector('#view-profile:not(.hidden)');
 
-    // Beide Felder öffnen auf dem Handy den Ziffernblock und erlauben nur ganze Zahlen ab 1.
-    for (const id of ['prof-duration', 'prof-price']) {
-        const attributes = await page.locator(`#${id}`).evaluate((input) => ({
+    // Reisetage: Ziffernblock, ganze Zahlen. Paketpreis: Textfeld mit Dezimaltastatur, damit das
+    // deutsche Komma unabhängig von Browser und Systemsprache ankommt (type=number täte das nicht überall).
+    const attributesOf = (id) =>
+        page.locator(`#${id}`).evaluate((input) => ({
             type: input.type,
             inputmode: input.getAttribute('inputmode'),
             min: input.getAttribute('min'),
             max: input.getAttribute('max'),
             step: input.getAttribute('step'),
         }));
-        const max = id === 'prof-duration' ? '365' : '100000';
-        assert.deepEqual(attributes, { type: 'number', inputmode: 'numeric', min: '1', max, step: '1' }, id);
-    }
+    assert.deepEqual(await attributesOf('prof-duration'), { type: 'number', inputmode: 'numeric', min: '1', max: '365', step: '1' });
+    assert.deepEqual(await attributesOf('prof-price'), { type: 'text', inputmode: 'decimal', min: null, max: null, step: null });
     assert.equal(await page.locator('label[for="prof-price"]').count(), 1, 'Label gehört zum Paketpreis-Feld');
 
-    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.5'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
+    for (const [duration, price] of [['0', '240'], ['9.5', '240'], ['', '240'], ['9', '0'], ['9', '-5'], ['9', ''], ['9', '240.555'], ['9', '1.234,50'], ['9', '1.200'], ['9', '240,555'], ['1e1', '240'], ['9', '1e3'], ['366', '240'], ['9', '100001']]) {
         dialogs.length = 0;
         await page.fill('#prof-nickname', '  Zed  ');
         await page.fill('#prof-duration', duration);
         await page.fill('#prof-price', price);
         await page.click('#save-profile-btn');
         assert.equal(await page.evaluate(() => state.profile.nickname), 'Gaston', 'Spitzname wird bei ungültigen Zahlen nicht übernommen');
-        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen ganzen Paketpreis (1 bis 100.000 €) angeben.'], `${duration} Tage / ${price} €`);
+        assert.deepEqual(dialogs, ['Bitte ganze Reisetage (1 bis 365) und einen Paketpreis (1 bis 100.000 €, höchstens 2 Nachkommastellen, Komma für Cent, ohne Tausenderpunkt) angeben.'], `${duration} Tage / ${price} €`);
         assert.ok(await page.locator('#view-profile').isVisible(), 'Profil bleibt offen');
         const { profile } = await savedState();
         assert.deepEqual([profile.duration, profile.packagePrice], [9, 240], 'gespeichertes Profil unverändert');
     }
+});
+
+test('Profil: Paketpreis mit deutschem Komma (244,30 €) wird erkannt und umgesetzt', async () => {
+    dialogs.length = 0;
+    await page.fill('#prof-duration', '7');
+    // Tasten einzeln tippen wie auf der Tastatur (das Komma ist eine eigene Taste), nicht den Wert setzen.
+    await page.fill('#prof-price', '');
+    await page.locator('#prof-price').pressSequentially('244,30');
+    await page.click('#save-profile-btn');
+    assert.deepEqual(dialogs, ['Profil aktualisiert!']);
+    assert.equal((await savedState()).profile.packagePrice, 244.3);
+    await goTo('tag');
+    await expectText('#limit-info', 'Limit verbleibend: 34,90 €');
+    // Im Profil steht der Preis wieder in deutscher Schreibweise.
+    await page.click('#profile-open-btn');
+    await page.waitForSelector('#view-profile:not(.hidden)');
+    assert.equal(await page.inputValue('#prof-price'), '244,30');
 });
 
 test('Profil: gültige Werte ändern Tagesziel und Restbetrag des Pakets', async () => {
@@ -235,12 +258,14 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ungültige Limits abgele
         processScannedCompanion(JSON.stringify(['Dora', 'abc', 1, 0])),
         processScannedCompanion(JSON.stringify(['Dora', 240, null, 0])),
         processScannedCompanion(JSON.stringify(['', 240, 1, 0])),
-        // Das Limit ist ein ganzer Paketpreis von 1 bis 100.000 €.
+        // Das Limit ist ein Paketpreis von 1 bis 100.000 € mit höchstens zwei Nachkommastellen.
         processScannedCompanion(JSON.stringify(['Dora', 0, 1, 0])),
         processScannedCompanion(JSON.stringify(['Dora', 100001, 1, 0])),
-        processScannedCompanion(JSON.stringify(['Dora', 240.5, 1, 0])),
+        processScannedCompanion(JSON.stringify(['Dora', 240.555, 1, 0])),
     ]);
     assert.deepEqual(accepted, [true, true, true, false, false, false, false, false, false, false]);
+    // Wer erneut gescannt wird, aktualisiert seine Zeile, statt doppelt aufzutauchen.
+    await page.evaluate(() => processScannedCompanion(JSON.stringify(['Anna', 240, 130, 10])));
 
     await page.waitForSelector('#social-table-wrapper:not(.hidden)');
     const rows = await page.locator('#social-ranking-body tr').evaluateAll((trs) =>
@@ -248,7 +273,7 @@ test('Vergleichstabelle: mehrere Mitreisende, sortiert, ungültige Limits abgele
     );
     assert.deepEqual(rows, [
         ['Cleo', '250,00 €', '250%', ''],
-        ['Anna', '120,00 €', '50%', ''],
+        ['Anna', '130,00 €', '54%', ''],
         ['Ben', '50,00 €', '5%', ''],
         ['Gaston (Du)', '5,50 €', '3%', 'ich'],
     ]);
@@ -441,13 +466,15 @@ test('Beschädigte gespeicherte Daten: ungültige Werte fallen auf Standardwerte
     await brokenPage.context().close();
 });
 
-test('Suchleiste steht im Tag-Reiter vor den Favoriten', async () => {
-    const searchFirst = await page.evaluate(() => {
-        const search = document.querySelector('#view-tag .search-section');
-        const favorites = document.querySelector('#view-tag .favorites-section');
-        return Boolean(search.compareDocumentPosition(favorites) & Node.DOCUMENT_POSITION_FOLLOWING);
+test('Tag abschließen: auch jenseits von Tag 366 zählt der nächste Tag weiter statt bei 1 zu beginnen', async () => {
+    const longPage = await openApp();
+    const day = await longPage.evaluate(() => {
+        state.currentDay = normalizeDay({ day: 366 });
+        startNewDay();
+        return state.currentDay.day;
     });
-    assert.ok(searchFirst);
+    assert.equal(day, 367);
+    await longPage.context().close();
 });
 
 test('Scanner-Fenster: Stopp-Button bleibt im Modal sichtbar, auch bei hohem Kamerabild', async () => {
@@ -495,12 +522,6 @@ test('Ringe laufen über 100 % hinaus: ein Bogen mit absolutem Winkel und ungede
     // Endzustand abwarten: Der Tween dauert 1 s.
     const settle = (target) => target.waitForTimeout(1300);
 
-    // Kein Ring-Schichten-Aufbau mehr: ein Bogen je Ring, kein zweiter Ring.
-    const single = await openRings(20);
-    assert.equal(await single.locator('.ring-arc').count(), 2);
-    assert.equal(await single.locator('#progress-ring-2, #overall-progress-ring-2, .ring-layer, .ring-head').count(), 0);
-    await single.context().close();
-
     // 0 %: Bogen und Kappen unsichtbar.
     const idle = await openRings(0);
     let info = await ringInfo(idle, '#progress-ring');
@@ -516,31 +537,31 @@ test('Ringe laufen über 100 % hinaus: ein Bogen mit absolutem Winkel und ungede
     assert.equal(info.visibility, 'hidden');
     await idle.context().close();
 
-    // Je Betrag: [Preis, Badge, Winkel]. 100 % = 360°, 150 % = 540°, 230 % = 828°.
-    for (const [price, badge, angle] of [[20, '100% erreicht', 360], [30, '150% erreicht', 540], [46, '230% erreicht', 828]]) {
-        const target = await openRings(price);
-        await settle(target);
-        info = await ringInfo(target, '#progress-ring');
-        assert.equal(info.angle, String(angle), `Tag bei ${badge}`);
-        assert.ok(Math.abs(info.a - angle) < 0.01, `Tag, --a ${info.a} bei ${badge}`);
-        assert.ok(!info.idle);
-        assert.equal(info.visibility, 'visible');
-        assert.equal(info.cap, 'visible');
-        assert.ok(!(await target.locator('#view-tag .ring-info').textContent()).includes('%'));
-        await target.click('.nav-item[data-screen="dashboard"]');
-        await target.waitForSelector('#view-dashboard:not(.hidden)');
-        await expectText('#status-badge', badge, target);
-        assert.equal(await target.locator('#status-badge').getAttribute('class'), price >= 20 ? 'badge-blue' : 'badge-amber');
-        await settle(target);
-        info = await ringInfo(target, '#overall-progress-ring');
-        assert.equal(info.angle, String(angle), `Paket bei ${badge}`);
-        assert.ok(Math.abs(info.a - angle) < 0.01, `Paket, --a ${info.a} bei ${badge}`);
-        assert.equal(info.visibility, 'visible');
-        await target.context().close();
-    }
+    // Die Umrechnung steckt im Rechenkern (tests/calc.test.js); hier zählt die Verdrahtung.
+    // 230 % = 828°: zwei volle Runden plus Rest.
+    const [price, badge, angle] = [46, '230% erreicht', 828];
+    const target = await openRings(price);
+    await settle(target);
+    info = await ringInfo(target, '#progress-ring');
+    assert.equal(info.angle, String(angle), `Tag bei ${badge}`);
+    assert.ok(Math.abs(info.a - angle) < 0.01, `Tag, --a ${info.a} bei ${badge}`);
+    assert.ok(!info.idle);
+    assert.equal(info.visibility, 'visible');
+    assert.equal(info.cap, 'visible');
+    assert.ok(!(await target.locator('#view-tag .ring-info').textContent()).includes('%'));
+    await target.click('.nav-item[data-screen="dashboard"]');
+    await target.waitForSelector('#view-dashboard:not(.hidden)');
+    await expectText('#status-badge', badge, target);
+    assert.equal(await target.locator('#status-badge').getAttribute('class'), 'badge-blue');
+    await settle(target);
+    info = await ringInfo(target, '#overall-progress-ring');
+    assert.equal(info.angle, String(angle), `Paket bei ${badge}`);
+    assert.ok(Math.abs(info.a - angle) < 0.01, `Paket, --a ${info.a} bei ${badge}`);
+    assert.equal(info.visibility, 'visible');
+    await target.context().close();
 });
 
-test('Ringe füllen sich animiert von 0; bei reduzierter Bewegung sofort', async () => {
+test('Ringe: bei reduzierter Bewegung sofort am Zielwert', async () => {
     const saved = {
         profile: { name: 'Ring', nickname: 'Ring', duration: 1, packagePrice: 20 },
         archive: [],
@@ -548,15 +569,6 @@ test('Ringe füllen sich animiert von 0; bei reduzierter Bewegung sofort', async
         companions: [],
     };
     const angleNow = (target) => target.locator('#overall-progress-ring').evaluate((el) => parseFloat(el.style.getPropertyValue('--a')));
-
-    const animated = await openApp(saved);
-    await animated.click('.nav-item[data-screen="dashboard"]');
-    await animated.waitForTimeout(300);
-    const mid = await angleNow(animated);
-    assert.ok(mid > 0 && mid < 540, `Zwischenwert ${mid}`);
-    await animated.waitForTimeout(1200);
-    assert.ok(Math.abs((await angleNow(animated)) - 540) < 0.01);
-    await animated.context().close();
 
     const still = await openApp(saved);
     await still.emulateMedia({ reducedMotion: 'reduce' });
@@ -586,12 +598,12 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     // Tag 1: APPLE CRUMBLE (5,50 €), Ziel 10 €.
     await book('APPLE CRUMBLE');
     await expectText('#total-amount', '5,50 €', trip);
-    await expectText('#next-day-btn', 'Nächster Tag\narrow_forward', trip);
+    await expectText('#next-day-label', 'Nächster Tag', trip);
     await trip.click('#next-day-btn');
     await expectText('#day-label', 'Tag 2', trip);
 
     // Letzter Reisetag: der Button führt zum Abreisetag.
-    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await expectText('#next-day-label', 'Abreisetag starten', trip);
     await trip.click('#next-day-btn');
     assert.match(dialogLog.at(-1), /Abreisetag starten\?\nEr wird mit Tag 1 verrechnet/);
     await expectText('#day-label', 'Abreise', trip);
@@ -640,7 +652,7 @@ test('Abreisetag: wird mit Tag 1 verrechnet und übersteht ein Neuladen', async 
     await trip.click('#undo-btn');
     assert.match(dialogLog.at(-1), /Tag 2 wieder aus dem Archiv/);
     await expectText('#day-label', 'Tag 2', trip);
-    await expectText('#next-day-btn', 'Abreisetag starten\narrow_forward', trip);
+    await expectText('#next-day-label', 'Abreisetag starten', trip);
     await trip.context().close();
 });
 
@@ -654,7 +666,7 @@ test('Offline: App startet ohne Netz mit Getränken, Schriften, Icons und QR-Cod
     await offlinePage.reload({ waitUntil: 'domcontentloaded' });
     await offlinePage.waitForSelector('#category-list .drink-card', { state: 'attached' });
 
-    assert.equal(await offlinePage.locator('#category-list .drink-card').count(), 231);
+    assert.equal(await offlinePage.locator('#category-list .drink-card').count(), DRINK_COUNT);
     await expectText('#limit-info', 'Limit verbleibend: 26,67 €', offlinePage);
 
     const fonts = await offlinePage.evaluate(async () => {

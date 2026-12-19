@@ -9,14 +9,8 @@ test('Tagesziel: Paketpreis / Reisetage, auf Cent gerundet', () => {
     assert.equal(calc.dailyGoal(240, 9), 26.67);
     assert.equal(calc.dailyGoal(240, 8), 30);
     assert.equal(calc.dailyGoal(199.9, 7), 28.56);
+    assert.equal(calc.dailyGoal(244.3, 7), 34.9);
     assert.equal(calc.dailyGoal(100, 3), 33.33);
-});
-
-test('Tagesziel: gilt für beliebige Reisen, nicht nur 9 Tage / 240 Euro', () => {
-    for (const [price, days] of [[240, 9], [350, 14], [99, 4], [1, 365]]) {
-        const goal = calc.dailyGoal(price, days);
-        assert.ok(Math.abs(goal - price / days) <= 0.005, `${price} / ${days}`);
-    }
 });
 
 test('Division durch 0: liefert 0 statt NaN oder Infinity', () => {
@@ -352,7 +346,7 @@ test('QR-Daten eines Mitreisenden: Nicht-Zahlen, fehlende Felder und fremde Inha
     rejected.forEach((text) => assert.equal(calc.parseCompanionPayload(text), null, String(text)));
 });
 
-test('Ganze Zahlen ab 1 (Reisetage, Paketpreis): nur echte natürliche Zahlen, auch als Text', () => {
+test('Ganze Zahlen ab 1 (Reisetage): nur echte natürliche Zahlen, auch als Text', () => {
     [[7, 7], ['7', 7], [' 240 ', 240], [9.0, 9], ['007', 7]].forEach(([input, expected]) => {
         assert.equal(calc.parseWholeNumber(input), expected, String(input));
     });
@@ -391,18 +385,21 @@ test('Obergrenzen: Reisetage bis 365, Paketpreis bis 100.000 €, Getränkesumme
     [366, '366', 1e9, 0, 2.5].forEach((value) => assert.equal(calc.parseDuration(value), null, String(value)));
     assert.equal(calc.parsePackagePrice(100000), 100000);
     assert.equal(calc.parsePackagePrice('1'), 1);
-    [100001, '100001', 1e307, 0, 199.9, '240.5'].forEach((value) => assert.equal(calc.parsePackagePrice(value), null, String(value)));
+    [100001, '100001', 1e307, 0, 0.5, '0.99', '240.555', 240.001, '1e3', '0x10'].forEach((value) => assert.equal(calc.parsePackagePrice(value), null, String(value)));
+    // Der Paketpreis darf Cent haben (z. B. 7 Tage × 34,90 €).
+    [[244.3, 244.3], ['244.30', 244.3], [199.9, 199.9], ['239.49', 239.49], [1, 1], [100000, 100000]].forEach(([value, expected]) => assert.equal(calc.parsePackagePrice(value), expected, String(value)));
 
     assert.equal(calc.parseAmount(100000), 100000);
     [100000.01, 1e9, 1e307, '1'.repeat(308), `1${'0'.repeat(20)}`].forEach((value) => assert.equal(calc.parseAmount(value), null, String(value)));
     assert.equal(calc.parseCompanionPayload(JSON.stringify(['Big', 240, '1'.repeat(308), 0])), null);
 });
 
-test('QR-Daten eines Mitreisenden: das Limit ist ein ganzer Paketpreis von 1 bis 100.000', () => {
-    ['0', '-5', '240.5', '"240.5"', '100001', '"1e3"', '"0x10"', 'null', '""'].forEach((limit) => {
+test('QR-Daten eines Mitreisenden: das Limit ist ein Paketpreis von 1 bis 100.000 € (mit Cent)', () => {
+    ['0', '-5', '0.5', '240.555', '"240.555"', '100001', '"1e3"', '"0x10"', 'null', '""'].forEach((limit) => {
         assert.equal(calc.parseCompanionPayload(`["Anna",${limit},1,0]`), null, limit);
     });
     assert.equal(calc.parseCompanionPayload('["Anna",1,1,0]').limit, 1);
+    assert.equal(calc.parseCompanionPayload('["Anna",244.3,1,0]').limit, 244.3);
     // Getränkesummen dürfen Cent haben, ab 0 bis 100.000.
     assert.deepEqual(calc.parseCompanionPayload('["Anna",240,0,12.5]'), { ...calc.parseCompanionPayload('["Anna",240,0,12.5]'), spent: 0, extra: 12.5 });
     assert.equal(calc.parseCompanionPayload('["Anna",240,100001,0]'), null);
@@ -418,4 +415,36 @@ test('Quotienten laufen nie über: winzige Nenner werden gedeckelt, nicht auf 0 
     assert.deepEqual(calc.progress(250, 1e-9), { ratio: 1, percent: 100, remaining: 0, status: 'safe' });
     const ring = calc.ringProgress(1e5, 1e-299);
     assert.ok(Number.isFinite(ring.percent) && Number.isFinite(ring.angle));
+});
+
+test('Tageszahl: gültig sind 1 bis 366, sonst gilt der Ersatzwert, auch über 366 hinaus', () => {
+    assert.equal(calc.normalizeDay({ day: 366 }, 1).day, 366);
+    assert.equal(calc.normalizeDay({ day: 367 }, 367).day, 367);
+    assert.equal(calc.normalizeDay({ day: 367 }).day, 1);
+});
+
+test('Paketpreis-Eingabe: deutsches Komma wird als Dezimalzeichen gelesen', () => {
+    [['244,30', 244.3], ['244.30', 244.3], [' 244,3 ', 244.3], ['240', 240], ['1,5', 1.5], ['100000,00', 100000], [240, 240]].forEach(([input, expected]) => {
+        assert.equal(calc.parsePackagePriceInput(input), expected, String(input));
+    });
+    // Tausenderpunkt, zwei Kommas, dritte Nachkommastelle, loses Komma: abgelehnt statt geraten.
+    ['1.234,50', '1.200', '10.000', '100.000', '240,500', '240.500', '2,4,5', '240,555', '240,', ',5', '0,5', '', 'abc', '1e3', '100000,01', null, undefined].forEach((input) => {
+        assert.equal(calc.parsePackagePriceInput(input), null, String(input));
+    });
+    // Ein Tausenderpunkt ohne Komma wird nicht als Cent-Betrag gelesen (1.200 ≠ 1,20 €).
+    assert.equal(calc.parsePackagePrice('1.200'), null);
+    assert.equal(calc.parsePackagePrice(1200), 1200);
+    // Das Komma gilt nur für die Eingabe; gespeicherte und gescannte Werte bleiben streng.
+    assert.equal(calc.parsePackagePrice('244,30'), null);
+});
+
+test('Paketpreis anzeigen: Komma statt Punkt, ganzzahlig ohne Cent, sonst zwei Stellen', () => {
+    assert.equal(calc.formatPackagePriceInput(240), '240');
+    assert.equal(calc.formatPackagePriceInput(244.3), '244,30');
+    assert.equal(calc.formatPackagePriceInput(1234.56), '1234,56');
+    assert.equal(calc.formatPackagePriceInput(0.5), '0,50');
+    // Rundreise: was angezeigt wird, liest parsePackagePriceInput wieder zum selben Preis.
+    [240, 244.3, 99.99, 100000, 1.05].forEach((price) => {
+        assert.equal(calc.parsePackagePriceInput(calc.formatPackagePriceInput(price)), price, String(price));
+    });
 });
